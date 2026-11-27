@@ -1,0 +1,574 @@
+// Раздел «Треша»: сегодня, тренировка (запись подходов), итоги и советы, программа, бег, история, рекорды, домашние программы.
+import { state, live, get, put, del, uid, local } from './db.js';
+import { PROGRAMS, RUN_PLANS, programSets } from './program.js';
+import { EXERCISES, MUSCLES_RU, exInfo, ytLink } from './exercises.js';
+import { muscleMap } from './muscles.js';
+import {
+  programById, allPrograms, alternateIndex, lastSets, compareSet, exStatus, STATUS, sessionAdvice,
+  records, seriesFor, sessionVolume, setScore, exMetric,
+} from './training.js';
+import { today, addDays, dayTotals, targets, weightTrend } from './nutrition.js';
+import { ui, render, go, openRoute, back } from './nav.js';
+import { esc, ic, on, openSheet, closeSheet, sheetHead, toast, lineChart, fmt, dateLong, dateShort, dow, RU_DOW, RU_DOW_S, $, $$ } from './ui.js';
+
+export const FIT_SUBS = [
+  ['today', 'Сегодня', 'bolt'], ['program', 'Программа', 'book'], ['run', 'Бег', 'run'],
+  ['history', 'История', 'history'], ['records', 'Рекорды', 'trophy'], ['home', 'Дома', 'home'],
+];
+
+const kg = (x) => x == null ? '' : fmt(x, 2);
+const setText = (s) => s.fail ? `${s.reps}×не смог` : `${s.reps}${s.bad ? ' тухл.' : ''}${s.kg != null ? '×' + kg(s.kg) : ''}`;
+const statusPill = (st) => st && STATUS[st.code] ? `<span class="pill ${STATUS[st.code].cls}">${ic(STATUS[st.code].icon)}${STATUS[st.code].label}${st.delta != null && Math.abs(st.delta) >= 0.005 && ['progress', 'regress', 'dip'].includes(st.code) ? ' ' + (st.delta > 0 ? '+' : '') + Math.round(st.delta * 100) + '%' : ''}</span>` : '';
+const indIcon = { up: 'up', down: 'down', same: 'flat' };
+
+export function renderFit() {
+  if (ui.route?.name === 'session') return sessionView(ui.route.id);
+  if (ui.route?.name === 'result') return resultView(ui.route.id);
+  const sub = ui.sub.fit;
+  if (sub === 'program') return programView();
+  if (sub === 'run') return runView();
+  if (sub === 'history') return historyView();
+  if (sub === 'records') return recordsView();
+  if (sub === 'home') return homeView();
+  return todayView();
+}
+
+// ================= СЕГОДНЯ =================
+function scheduled(dateIso) {
+  const d = dow(dateIso);
+  return PROGRAMS.find((p) => p.day === d) || null;
+}
+function nextScheduled() {
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(today(), i), p = scheduled(d);
+    if (p) return { p, d, i };
+  }
+  return null;
+}
+
+let pickProg = null;
+function todayView() {
+  const open = live('sessions').filter((s) => !s.done).sort((a, b) => b.createdAt - a.createdAt)[0];
+  const nx = nextScheduled();
+  if (!pickProg) pickProg = nx?.p.id || 'w1';
+  const p = programById(pickProg) || PROGRAMS[0];
+  const done = live('sessions').filter((s) => s.done);
+  const weekStart = addDays(today(), -((dow(today()) + 6) % 7));
+  const thisWeek = done.filter((s) => s.date >= weekStart && s.kind !== 'home');
+  const last = done.sort((a, b) => b.date.localeCompare(a.date))[0];
+  const runsWeek = live('runs').filter((r) => r.date >= weekStart).length;
+  const homes = live('homePrograms');
+
+  return `<div class="page">
+    ${open ? `<button class="card row" style="width:100%;text-align:left;border-color:rgba(215,255,58,.45);margin-bottom:12px" data-a="openSession" data-id="${open.id}">
+        <span class="ind up">${ic('play')}</span><div class="grow"><b>Продолжить: ${esc(programById(open.programId)?.title || 'Тренировка')}</b><div class="muted small">${dateLong(open.date)} · не завершена</div></div>${ic('right')}</button>` : ''}
+    <section class="hero">
+      <div class="kicker">${nx ? (nx.i === 0 ? 'Сегодня по плану' : `Следующая — ${RU_DOW[dow(nx.d)]}`) : 'Тренировка'}</div>
+      <h1 style="margin-top:6px">${esc(p.title)}</h1>
+      <div class="focus">${esc(p.focus || '')}</div>
+      <div class="wk">${PROGRAMS.map((x) => `<button class="${x.id === p.id ? 'on' : ''}" data-a="pickProg" data-id="${x.id}"><b>#${x.num}</b><span>${RU_DOW_S[x.day]} · ${esc(x.focus)}</span></button>`).join('')}</div>
+      ${homes.length ? `<div class="row wrap" style="margin-top:10px">${homes.map((h) => `<button class="chip ${h.id === p.id ? 'on' : ''}" data-a="pickProg" data-id="${h.id}">${ic('home')}${esc(h.title)}</button>`).join('')}</div>` : ''}
+      <div class="row" style="margin-top:14px">
+        <input class="input" type="date" id="startDate" value="${today()}" style="max-width:170px">
+        <button class="btn pri grow" data-a="startSession">${ic('play')}Начать тренировку</button>
+      </div>
+    </section>
+    <div class="grid2" style="margin-top:12px">
+      <div class="stat"><b>${thisWeek.length}<span class="dim" style="font-size:16px"> / 3</span></b><span>тренировок на неделе</span></div>
+      <div class="stat"><b>${runsWeek}</b><span>пробежек на неделе</span></div>
+    </div>
+    ${last ? `<div class="sec"><h2>Последняя</h2></div>${sessionRow(last)}` : ''}
+  </div>`;
+}
+
+function sessionRow(s) {
+  const p = programById(s.programId);
+  const adv = s.done ? summaryCounts(s) : null;
+  return `<button class="li card" style="padding:14px" data-a="openResult" data-id="${s.id}">
+    <div class="li__main"><div class="li__t">${esc(p?.title || 'Тренировка')}${s.deload ? ' · <span class="pill info">разгрузка</span>' : ''}</div>
+    <div class="li__s">${dateLong(s.date)}, ${RU_DOW[dow(s.date)]} · ${esc(p?.focus || '')}</div></div>
+    <div class="row" style="gap:4px">${adv ? adv : ''}</div>${ic('right')}
+  </button>`;
+}
+function summaryCounts(s) {
+  const c = { up: 0, down: 0 };
+  for (const e of s.entries) {
+    const st = exStatus(e.ex, e.sets, s);
+    if (!st) continue;
+    if (st.code === 'progress') c.up++;
+    if (st.code === 'regress') c.down++;
+  }
+  return `${c.up ? `<span class="pill up">${ic('up')}${c.up}</span>` : ''}${c.down ? `<span class="pill down">${ic('down')}${c.down}</span>` : ''}`;
+}
+
+on('pickProg', (el) => { pickProg = el.dataset.id; render(); });
+on('startSession', () => {
+  const date = $('#startDate')?.value || today();
+  const s = createSession(pickProg, date);
+  openRoute({ name: 'session', id: s.id });
+});
+on('openSession', (el) => openRoute({ name: 'session', id: el.dataset.id }));
+on('openResult', (el) => {
+  const s = get('sessions', el.dataset.id);
+  openRoute({ name: s?.done ? 'result' : 'session', id: el.dataset.id });
+});
+
+function createSession(programId, date) {
+  const p = programById(programId);
+  const alt = {};
+  const entries = [];
+  p.blocks.forEach((b, bi) => {
+    if (b.type === 'alternate') alt[bi] = alternateIndex(date) % b.items.length;
+    b.items.forEach((it, ii) => {
+      const prev = lastSets(it.ex);
+      const n = Math.max(prev?.sets.length || 0, programSets(it).length || 3);
+      entries.push({ ex: it.ex, name: it.name, bi, ii, sets: Array.from({ length: n }, () => ({ reps: null, kg: null, bad: false, fail: false })) });
+    });
+  });
+  return put('sessions', { id: uid(), programId, kind: p.kind || 'gym', date, createdAt: Date.now(), entries, alt, deload: false, intensity: 'normal', done: false }, 'sessions');
+}
+
+// ================= ТРЕНИРОВКА =================
+function sessionView(id) {
+  const s = get('sessions', id);
+  if (!s) { ui.route = null; return todayView(); }
+  const p = programById(s.programId);
+  return `<div class="page">
+    <div class="row between" style="margin-bottom:12px">
+      <button class="btn sm ghost" data-a="back">${ic('left')}Назад</button>
+      <div class="row" style="gap:6px">
+        <button class="btn sm ghost" data-a="delSession" data-id="${s.id}" aria-label="Удалить">${ic('trash')}</button>
+      </div>
+    </div>
+    <section class="hero" style="padding:16px 18px">
+      <div class="kicker">${RU_DOW[dow(s.date)]}</div>
+      <h1 style="font-size:26px;margin-top:4px">${esc(p?.title || '')} <span class="muted" style="font-weight:600;font-size:18px">${esc(p?.focus || '')}</span></h1>
+      <div class="row wrap" style="margin-top:12px">
+        <input class="input" type="date" value="${s.date}" data-a="sessDate" style="max-width:160px">
+        <div class="seg" role="group">
+          ${[['normal', 'Обычная'], ['light', 'Лёгкая']].map(([k, l]) => `<button class="${(s.intensity || 'normal') === k && !s.deload ? 'on' : ''}" data-a="sessInt" data-v="${k}">${l}</button>`).join('')}
+          <button class="${s.deload ? 'on' : ''}" data-a="sessDeload">Разгрузка</button>
+        </div>
+      </div>
+    </section>
+    ${p.blocks.map((b, bi) => blockView(s, p, b, bi)).join('')}
+    <div class="sticky-actions"><button class="btn pri" data-a="finish" data-id="${s.id}">${ic('check')}Завершить тренировку</button></div>
+  </div>`;
+}
+
+function blockView(s, p, b, bi) {
+  const label = b.type === 'superset' ? (b.label || 'SUPERSET') : b.type === 'alternate' ? (b.label || 'Чередовать неделями') : '';
+  const items = b.items.map((it, ii) => ({ it, ii })).filter(({ ii }) => b.type !== 'alternate' || (s.alt?.[bi] ?? 0) === ii);
+  return `<div class="block ${b.type === 'superset' ? 'block--superset' : ''}" style="--bc:${b.color || 'var(--acc)'}">
+    <div class="block__head"><span class="block__dot" style="background:${b.color || 'var(--t3)'}"></span>${esc(b.n || '')} ${esc(label)}</div>
+    ${b.type === 'alternate' ? `<div class="alt">${b.items.map((it, ii) => `<button class="chip ${(s.alt?.[bi] ?? 0) === ii ? 'on' : ''}" data-a="setAlt" data-bi="${bi}" data-ii="${ii}">${esc(it.name)}</button>`).join('')}</div>` : ''}
+    ${items.map(({ it, ii }) => exCard(s, it, bi, ii)).join('')}
+  </div>`;
+}
+
+function entryIndex(s, bi, ii) { return s.entries.findIndex((e) => e.bi === bi && e.ii === ii); }
+
+function exCard(s, it, bi, ii) {
+  const ei = entryIndex(s, bi, ii);
+  const e = s.entries[ei];
+  const info = exInfo(it.ex);
+  const prev = lastSets(it.ex, s.id);
+  const kindU = info.kind === 'assist' ? 'пом.' : 'кг';
+  const st = exStatus(it.ex, e.sets, s);
+  return `<div class="exc" data-ei="${ei}">
+    <div class="exc__head">
+      <div class="grow"><div class="exc__name">${esc(it.name)}</div><div class="exc__sub">${esc(info.title)}${info.kind === 'assist' ? ' · вес помощи' : ''}${it.perSide ? ' · на каждую сторону' : ''}</div></div>
+      <span data-st>${statusPill(st)}</span>
+      <button class="iconbtn" data-a="tech" data-ex="${it.ex}" data-name="${esc(it.name)}" aria-label="Техника">${ic('info')}</button>
+    </div>
+    ${prev ? `<div class="exc__prev"><span class="dim" style="background:none;padding:0">${prev.fromProgram ? 'В записях:' : 'Прошлый раз ' + dateShort(prev.date) + ':'}</span>${prev.sets.map((x) => `<span>${esc(setText(x))}</span>`).join('')}</div>` : ''}
+    <div class="sets">
+      <div class="sets__head"><span>#</span><span>${info.kind === 'assist' ? 'Помощь' : 'Вес'}</span><span>Повторы</span><span></span><span></span></div>
+      ${e.sets.map((set, si) => setRow(s, ei, si, set, prev?.sets[si], info.kind, kindU)).join('')}
+    </div>
+    <div class="row wrap" style="margin-top:8px;gap:6px">
+      <button class="btn sm ghost" data-a="addSet" data-ei="${ei}">${ic('plus')}Подход</button>
+      ${e.sets.length > 1 ? `<button class="btn sm ghost" data-a="rmSet" data-ei="${ei}">${ic('minus')}</button>` : ''}
+      <span class="grow"></span>
+      ${prev ? `<button class="btn sm ghost" data-a="copyPrev" data-ei="${ei}">${ic('repeat')}Как прошлый раз</button>` : ''}
+    </div>
+  </div>`;
+}
+
+function setRow(s, ei, si, set, prev, kind, u) {
+  const cmp = compareSet(set, prev, kind);
+  return `<div class="set" data-si="${si}">
+    <span class="set__n">${si + 1}</span>
+    <span class="unit" data-u="${u}"><input class="input" inputmode="decimal" data-f="kg" value="${set.kg ?? ''}" placeholder="${prev?.kg != null ? kg(prev.kg) : (kind === 'bw' ? '—' : '')}"></span>
+    <span class="unit" data-u="раз"><input class="input" inputmode="numeric" data-f="reps" value="${set.reps ?? ''}" placeholder="${prev?.reps ?? ''}"></span>
+    <button class="set__flag ${set.fail ? 'fail' : set.bad ? 'bad' : ''}" data-a="flag" title="Отметка: тухлый / не смог">${set.fail ? '✕' : set.bad ? 'Т' : '·'}</button>
+    <span class="ind ${cmp || ''}" data-ind>${cmp ? ic(indIcon[cmp]) : ''}</span>
+  </div>`;
+}
+
+function curSession() { return ui.route?.name === 'session' ? get('sessions', ui.route.id) : null; }
+function saveSession(s) { put('sessions', s, 'sessions'); }
+
+// Ввод чисел в подходах — без полной перерисовки, обновляем только индикаторы
+export function onSetInput(target) {
+  const s = curSession(); if (!s) return;
+  const card = target.closest('.exc'), row = target.closest('.set');
+  const ei = +card.dataset.ei, si = +row.dataset.si;
+  const set = s.entries[ei].sets[si];
+  const v = target.value.replace(',', '.').trim();
+  const f = target.dataset.f;
+  set[f] = v === '' ? null : (f === 'reps' ? parseInt(v, 10) : parseFloat(v));
+  if (isNaN(set[f])) set[f] = null;
+  saveSession(s);
+  refreshCard(s, ei, card);
+}
+function refreshCard(s, ei, card) {
+  const e = s.entries[ei], info = exInfo(e.ex), prev = lastSets(e.ex, s.id);
+  $$('.set', card).forEach((row, si) => {
+    const cmp = compareSet(e.sets[si], prev?.sets[si], info.kind);
+    const ind = row.querySelector('[data-ind]');
+    ind.className = 'ind ' + (cmp || '');
+    ind.innerHTML = cmp ? ic(indIcon[cmp]) : '';
+  });
+  card.querySelector('[data-st]').innerHTML = statusPill(exStatus(e.ex, e.sets, s));
+}
+
+on('back', () => back());
+on('sessDate', () => {});
+on('sessInt', (el) => { const s = curSession(); s.intensity = el.dataset.v; s.deload = false; saveSession(s); render(); });
+on('sessDeload', () => { const s = curSession(); s.deload = !s.deload; saveSession(s); render(); });
+on('setAlt', (el) => { const s = curSession(); s.alt = { ...(s.alt || {}), [el.dataset.bi]: +el.dataset.ii }; saveSession(s); render(); });
+on('addSet', (el) => { const s = curSession(); s.entries[+el.dataset.ei].sets.push({ reps: null, kg: null, bad: false, fail: false }); saveSession(s); render(); });
+on('rmSet', (el) => { const s = curSession(); s.entries[+el.dataset.ei].sets.pop(); saveSession(s); render(); });
+on('copyPrev', (el) => {
+  const s = curSession(); const e = s.entries[+el.dataset.ei];
+  const prev = lastSets(e.ex, s.id); if (!prev) return;
+  prev.sets.forEach((p, i) => {
+    if (!e.sets[i]) e.sets.push({ reps: null, kg: null, bad: false, fail: false });
+    const t = e.sets[i];
+    if (t.reps == null && t.kg == null) { t.reps = p.reps; t.kg = p.kg; }
+  });
+  saveSession(s); render();
+});
+on('flag', (el) => {
+  const s = curSession(); const card = el.closest('.exc'), row = el.closest('.set');
+  const set = s.entries[+card.dataset.ei].sets[+row.dataset.si];
+  if (!set.bad && !set.fail) set.bad = true; else if (set.bad) { set.bad = false; set.fail = true; } else set.fail = false;
+  el.className = 'set__flag ' + (set.fail ? 'fail' : set.bad ? 'bad' : '');
+  el.textContent = set.fail ? '✕' : set.bad ? 'Т' : '·';
+  saveSession(s); refreshCard(s, +card.dataset.ei, card);
+});
+on('delSession', (el) => {
+  const s = get('sessions', el.dataset.id);
+  del('sessions', el.dataset.id);
+  back();
+  toast('Тренировка удалена', () => { put('sessions', { ...s }); render(); });
+});
+export function onSessDateChange(input) {
+  const s = curSession(); if (!s) return;
+  s.date = input.value || s.date; saveSession(s); render();
+}
+
+// ---------- завершение: вопросы ----------
+const Q = [
+  ['sleep', 'Как спал?', ['ужасно', 'плохо', 'норм', 'хорошо', 'отлично']],
+  ['energy', 'Энергия на тренировке', ['ноль', 'мало', 'средне', 'бодро', 'огонь']],
+  ['soreness', 'Крепатура с прошлой тренировки', ['нет', 'слабая', 'средняя', 'сильная', 'всё болит']],
+];
+on('finish', (el) => {
+  const s = get('sessions', el.dataset.id);
+  const filled = s.entries.filter((e) => e.sets.some((x) => x.reps));
+  if (!filled.length) { toast('Запиши хотя бы один подход'); return; }
+  const sv = s.survey || { sleep: 3, energy: 3, soreness: 2, rpe: 8, pain: false, painEx: [] };
+  openSheet(`${sheetHead('Как прошло?')}
+    ${Q.map(([k, t, labels]) => `<div class="q"><div>${t}</div><div class="scale-face" data-q="${k}">${labels.map((l, i) => `<button class="${sv[k] === i + 1 ? 'on' : ''}" data-v="${i + 1}" title="${l}">${i + 1}</button>`).join('')}</div>
+      <div class="row between dim small" style="margin-top:4px"><span>${labels[0]}</span><span>${labels[4]}</span></div></div>`).join('')}
+    <div class="q"><div>Насколько тяжело в целом (RPE)</div><div class="scale-face" data-q="rpe">${[6, 7, 8, 9, 10].map((v) => `<button class="${sv.rpe === v ? 'on' : ''}" data-v="${v}">${v}</button>`).join('')}</div>
+      <div class="row between dim small" style="margin-top:4px"><span>легко, много в запасе</span><span>до отказа</span></div></div>
+    <div class="q"><div>Была боль или дискомфорт в суставах?</div>
+      <div class="seg" data-pain><button class="${!sv.pain ? 'on' : ''}" data-v="0">Нет</button><button class="${sv.pain ? 'on' : ''}" data-v="1">Да</button></div>
+      <div class="row wrap" id="painEx" style="margin-top:8px" ${sv.pain ? '' : 'hidden'}>${filled.map((e) => `<button class="chip ${sv.painEx?.includes(e.ex) ? 'on' : ''}" data-pe="${e.ex}">${esc(e.name)}</button>`).join('')}</div></div>
+    <label class="field q"><span>Заметка</span><input class="input" id="sessNote" value="${esc(s.note || '')}"></label>
+    <div class="foot"><button class="btn pri" data-a="finishSave" data-id="${s.id}">${ic('spark')}Получить разбор</button></div>`, {
+    mount(sheet) {
+      sheet.addEventListener('click', (ev) => {
+        const b = ev.target.closest('[data-q] button');
+        if (b) { const g = b.parentElement; sv[g.dataset.q] = +b.dataset.v; $$('button', g).forEach((x) => x.classList.toggle('on', x === b)); }
+        const pb = ev.target.closest('[data-pain] button');
+        if (pb) { sv.pain = pb.dataset.v === '1'; $$('[data-pain] button', sheet).forEach((x) => x.classList.toggle('on', x === pb)); $('#painEx').hidden = !sv.pain; }
+        const pe = ev.target.closest('[data-pe]');
+        if (pe) { sv.painEx = sv.painEx || []; const id = pe.dataset.pe; sv.painEx = sv.painEx.includes(id) ? sv.painEx.filter((x) => x !== id) : [...sv.painEx, id]; pe.classList.toggle('on'); }
+      });
+      s._sv = sv;
+    },
+  });
+  pendingSurvey = sv;
+});
+let pendingSurvey = null;
+on('finishSave', (el) => {
+  const s = get('sessions', el.dataset.id);
+  s.survey = pendingSurvey; s.note = $('#sessNote')?.value || ''; s.done = true; s.finishedAt = Date.now();
+  delete s._sv;
+  saveSession(s);
+  closeSheet();
+  openRoute({ name: 'result', id: s.id });
+});
+
+// ---------- итоги ----------
+function resultView(id) {
+  const s = get('sessions', id);
+  if (!s) { ui.route = null; return historyView(); }
+  const p = programById(s.programId);
+  const t = targets();
+  const days = [1, 2, 3].map((i) => dayTotals(addDays(s.date, -i + 1))).filter((d) => d.kcal > 500);
+  const proteinAvg = days.length ? days.reduce((a, d) => a + d.p, 0) / days.length : null;
+  const { per, general } = sessionAdvice(s, { proteinAvg, proteinTarget: t.p, weightRate: weightTrend().rate });
+  const vol = sessionVolume(s);
+  const sets = s.entries.reduce((a, e) => a + e.sets.filter((x) => x.reps).length, 0);
+  const actIcon = { increase: ['up', 'up', 'Повысить'], keep: ['flat', 'same', 'Оставить'], reduce: ['down', 'down', 'Снизить'] };
+  return `<div class="page">
+    <div class="row between" style="margin-bottom:12px">
+      <button class="btn sm ghost" data-a="back">${ic('left')}Назад</button>
+      <button class="btn sm ghost" data-a="openSession" data-id="${s.id}">${ic('edit')}Изменить</button>
+    </div>
+    <section class="hero">
+      <div class="kicker">Разбор тренировки · ${dateLong(s.date)}</div>
+      <h1 style="margin-top:6px">${esc(p?.title || '')}</h1>
+      <div class="focus">${esc(p?.focus || '')}${s.deload ? ' · разгрузка' : ''}</div>
+      <div class="grid2" style="margin-top:14px;grid-template-columns:repeat(3,1fr)">
+        <div class="stat"><b>${sets}</b><span>подходов</span></div>
+        <div class="stat"><b>${fmt(vol / 1000, 1)}</b><span>тонн объёма</span></div>
+        <div class="stat"><b>${s.survey?.rpe ?? '—'}</b><span>RPE</span></div>
+      </div>
+    </section>
+    <div class="sec"><h2>Вывод</h2></div>
+    ${general.map((g) => `<div class="adv"><span class="ind ${g.tone === 'up' ? 'up' : g.tone === 'down' ? 'down' : 'same'}">${ic(g.tone === 'up' ? 'up' : g.tone === 'down' ? 'down' : 'info')}</span><div>${esc(g.text)}</div></div>`).join('')}
+    <div class="sec"><h2>По упражнениям</h2><span class="muted">что делать в следующий раз</span></div>
+    ${per.map((x) => { const a = actIcon[x.act]; return `<div class="adv">
+      <span class="ind ${a[1]}">${ic(a[0])}</span>
+      <div class="grow"><div class="row between"><span class="adv__t">${esc(x.name)}</span>${statusPill(x.status)}</div>
+      <div class="muted small" style="margin-top:2px">${s.entries.find((e) => e.ex === x.ex).sets.filter((y) => y.reps).map(setText).join(' · ')}</div>
+      <div style="margin-top:6px"><b>${a[2]}.</b> ${esc(x.text)}</div></div></div>`; }).join('')}
+    ${s.note ? `<div class="card" style="margin-top:12px"><span class="muted small">Заметка</span><div>${esc(s.note)}</div></div>` : ''}
+  </div>`;
+}
+
+// ================= ТЕХНИКА =================
+on('tech', (el) => techSheet(el.dataset.ex, el.dataset.name));
+export function techSheet(exId, name) {
+  const info = EXERCISES[exId];
+  if (!info) {
+    openSheet(`${sheetHead(name)}<a class="btn block" href="${ytLink(name + ' техника')}" target="_blank" rel="noopener">${ic('yt')}Видео на YouTube</a>`);
+    return;
+  }
+  openSheet(`${sheetHead(name || info.title)}
+    <div class="muted" style="margin:-8px 0 12px">${esc(info.title)}</div>
+    <div class="tech__imgs"><img src="img/ex/${exId}-0.webp" alt="Начальное положение" loading="lazy"><img src="img/ex/${exId}-1.webp" alt="Конечное положение" loading="lazy"></div>
+    <div class="row" style="margin-top:12px;gap:8px">${ic('dumbbell')}<span class="muted">${esc(info.equip)}</span></div>
+    <div class="card" style="margin-top:12px;padding:12px">
+      ${muscleMap(info.primary, info.secondary)}
+      <div class="legend" style="margin-top:6px"><span><i style="background:var(--acc)"></i>Основные: ${info.primary.map((m) => MUSCLES_RU[m]).join(', ')}</span>
+      ${info.secondary.length ? `<span><i style="background:rgba(215,255,58,.38)"></i>Помогают: ${info.secondary.map((m) => MUSCLES_RU[m]).join(', ')}</span>` : ''}</div>
+    </div>
+    <div class="sec" style="margin-top:16px"><h2 style="font-size:17px">Техника</h2></div>
+    <ol class="cues">${info.cues.map((c) => `<li>${esc(c)}</li>`).join('')}</ol>
+    <a class="btn block" style="margin-top:14px;background:#2a1215;color:#ff5a5a" href="${ytLink(info.yt)}" target="_blank" rel="noopener">${ic('yt')}Смотреть на YouTube</a>`);
+}
+
+// ================= ПРОГРАММА =================
+function programView() {
+  return `<div class="page">
+    <div class="row between" style="margin-bottom:12px"><span class="muted">Вт · Чт · Сб</span>
+      <a class="btn sm" href="img/program.jpg" download="SILA4-программа.jpg">${ic('download')}JPG</a></div>
+    ${PROGRAMS.map((p) => `<section class="prog">
+      <div class="day">${RU_DOW[p.day]}</div>
+      <h3>${esc(p.title)} (${esc(p.focus)})</h3>
+      ${p.blocks.map((b) => `<div class="prog__b">
+        ${b.type !== 'single' ? `<div class="prog__bh" style="color:${b.color || 'var(--t1)'}">${esc(b.n)} ${esc(b.label || '')}</div>` : ''}
+        ${b.items.map((it) => `<div class="prog__ex" data-a="tech" data-ex="${it.ex}" data-name="${esc(it.name)}">
+            ${b.type === 'single' ? `<span style="color:${b.color || 'var(--t1)'}">${esc(b.n)} ${esc(it.name)}:</span>` : `<span>${esc(it.name)}:</span>`}
+            <span class="tlink">${ic('info')}техника</span></div>
+          <ul class="prog__lines">${it.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`).join('')}
+      </div>`).join('')}
+      ${p.after ? `<div class="prog__b"><div class="prog__bh" style="font-style:italic">${esc(p.after)}</div><button class="btn sm" style="margin-top:6px" data-a="sub" data-tab="fit" data-sub="run">${ic('run')}Беговая схема</button></div>` : ''}
+    </section>`).join('')}
+  </div>`;
+}
+
+// ================= БЕГ =================
+const timer = { running: false, startAt: 0, acc: 0, plan: RUN_PLANS[0], lastSeg: -1, raf: 0, wake: null };
+const elapsed = () => timer.acc + (timer.running ? (Date.now() - timer.startAt) / 1000 : 0);
+const mmss = (sec) => { sec = Math.max(0, Math.round(sec)); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; };
+
+function runView() {
+  const plan = timer.plan;
+  const runs = live('runs').sort((a, b) => b.date.localeCompare(a.date));
+  const pts = runs.slice(0, 20).reverse().filter((r) => r.km && r.min).map((r) => ({ x: dateShort(r.date), y: r.km / (r.min / 60), tip: `${dateShort(r.date)}: <b>${fmt(r.km / (r.min / 60), 1)} км/ч</b>, ${fmt(r.km, 2)} км` }));
+  return `<div class="page">
+    <div class="timer" id="timer">${timerInner()}</div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn pri grow" data-a="timerToggle" id="timerBtn">${timer.running ? ic('pause') + 'Пауза' : ic('play') + (elapsed() > 0 ? 'Продолжить' : 'Старт')}</button>
+      <button class="btn" data-a="timerReset">${ic('repeat')}</button>
+    </div>
+    <div class="sec"><h2>${esc(plan.title)}</h2><span class="muted">${plan.min} мин</span></div>
+    <div class="card" style="padding:6px 8px"><table class="rtable" id="rtable">
+      <tr><th>Время</th><th>Действие</th><th>км/ч</th><th>Наклон</th></tr>
+      ${plan.rows.map((r, i) => `<tr data-row="${i}"><td>${r.from}:00–${r.to}:00</td><td>${esc(r.act)}</td><td>${esc(r.speed)}</td><td>${esc(r.incline)}</td></tr>`).join('')}
+    </table></div>
+    <div class="sec"><h2>Записать пробежку</h2></div>
+    <div class="card"><div class="grid2">
+      <label class="field"><span>Дата</span><input class="input" type="date" id="runDate" value="${today()}"></label>
+      <label class="field"><span>Минут</span><input class="input" inputmode="decimal" id="runMin" value="${elapsed() > 60 ? Math.round(elapsed() / 60) : plan.min}"></label>
+      <label class="field"><span>Дистанция, км</span><input class="input" inputmode="decimal" id="runKm" placeholder="1,5"></label>
+      <label class="field"><span>Тяжесть (1–10)</span><input class="input" inputmode="numeric" id="runRpe" placeholder="7"></label>
+    </div>
+    <label class="field" style="margin-top:10px"><span>Заметка</span><input class="input" id="runNote"></label>
+    <button class="btn pri block" style="margin-top:12px" data-a="saveRun">${ic('check')}Сохранить</button></div>
+    ${pts.length >= 2 ? `<div class="sec"><h2>Средняя скорость</h2><span class="muted">км/ч</span></div><div class="card">${lineChart(pts)}</div>` : ''}
+    ${runs.length ? `<div class="sec"><h2>История</h2></div><div class="list">${runs.slice(0, 30).map((r) => `<div class="li"><div class="li__main"><div class="li__t">${dateLong(r.date)}</div><div class="li__s">${fmt(r.min, 0)} мин${r.km ? ' · ' + fmt(r.km, 2) + ' км · ' + fmt(r.km / (r.min / 60), 1) + ' км/ч' : ''}${r.rpe ? ' · RPE ' + r.rpe : ''}${r.note ? ' · ' + esc(r.note) : ''}</div></div><button class="iconbtn" data-a="delRun" data-id="${r.id}">${ic('trash')}</button></div>`).join('')}</div>` : ''}
+  </div>`;
+}
+
+function segAt(t) { return timer.plan.rows.findIndex((r) => t >= r.from * 60 && t < r.to * 60); }
+function timerInner() {
+  const t = elapsed(), total = timer.plan.min * 60;
+  const i = segAt(t);
+  const r = timer.plan.rows[i];
+  const left = r ? r.to * 60 - t : 0;
+  return `<div class="dim small">${t >= total ? 'Готово' : r ? `Отрезок ${i + 1} из ${timer.plan.rows.length}` : ''}</div>
+    <div class="timer__big">${r ? mmss(left) : mmss(t)}</div>
+    <div class="timer__act">${r ? esc(r.act) : t >= total ? 'Тренировка завершена' : 'Интервальный бег'}</div>
+    <div class="timer__meta">${r ? `${esc(r.speed)} км/ч · наклон ${esc(r.incline)}` : `${timer.plan.min} минут`} · всего ${mmss(t)}</div>
+    <div class="timer__bar">${timer.plan.rows.map((x, k) => `<i class="${k < i || t >= total ? 'done' : x.run ? 'run' : 'walk'}" style="flex:${x.to - x.from}"></i>`).join('')}</div>`;
+}
+function beep(times = 2) {
+  try {
+    const ctx = beep.ctx || (beep.ctx = new (window.AudioContext || window.webkitAudioContext)());
+    for (let k = 0; k < times; k++) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = 880; o.connect(g); g.connect(ctx.destination);
+      const t0 = ctx.currentTime + k * 0.25;
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.3, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.18);
+      o.start(t0); o.stop(t0 + 0.2);
+    }
+  } catch { /* звук недоступен */ }
+  navigator.vibrate?.([120, 80, 120]);
+}
+function tick() {
+  if (!timer.running) return;
+  const t = elapsed();
+  const i = segAt(t);
+  if (i !== timer.lastSeg) { if (timer.lastSeg !== -1) beep(i === -1 ? 3 : 2); timer.lastSeg = i; }
+  if (t >= timer.plan.min * 60) { timer.acc = timer.plan.min * 60; timer.running = false; releaseWake(); render(); return; }
+  const el = $('#timer');
+  if (el) {
+    el.innerHTML = timerInner();
+    el.classList.toggle('running', true);
+    el.classList.toggle('run-seg', !!timer.plan.rows[i]?.run);
+    $$('#rtable tr[data-row]').forEach((tr) => tr.classList.toggle('cur', +tr.dataset.row === i));
+  }
+  timer.raf = setTimeout(tick, 250);
+}
+async function holdWake() { try { timer.wake = await navigator.wakeLock?.request('screen'); } catch { /* нет поддержки */ } }
+function releaseWake() { try { timer.wake?.release(); } catch { /* */ } timer.wake = null; }
+on('timerToggle', () => {
+  if (timer.running) { timer.acc = elapsed(); timer.running = false; clearTimeout(timer.raf); releaseWake(); }
+  else { if (elapsed() >= timer.plan.min * 60) timer.acc = 0; timer.startAt = Date.now(); timer.running = true; timer.lastSeg = segAt(elapsed()); beep(1); holdWake(); tick(); }
+  render();
+});
+on('timerReset', () => { timer.running = false; timer.acc = 0; timer.lastSeg = -1; clearTimeout(timer.raf); releaseWake(); render(); });
+on('saveRun', () => {
+  const num = (id) => parseFloat(($('#' + id).value || '').replace(',', '.'));
+  const min = num('runMin');
+  if (!min) { toast('Укажи время'); return; }
+  put('runs', { id: uid(), date: $('#runDate').value || today(), min, km: num('runKm') || null, rpe: num('runRpe') || null, note: $('#runNote').value.trim(), planId: timer.plan.id }, 'runs');
+  timer.acc = 0; timer.running = false; releaseWake();
+  toast('Пробежка сохранена'); render();
+});
+on('delRun', (el) => { const r = get('runs', el.dataset.id); del('runs', el.dataset.id); render(); toast('Удалено', () => { put('runs', { ...r }); render(); }); });
+export const timerRunning = () => timer.running;
+export function resumeTimerTick() { if (timer.running) { clearTimeout(timer.raf); tick(); } }
+
+// ================= ИСТОРИЯ =================
+let histEx = null;
+function historyView() {
+  const sessions = live('sessions').filter((s) => s.done).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
+  const exIds = [...new Set(sessions.flatMap((s) => s.entries.filter((e) => e.sets.some((x) => x.reps)).map((e) => e.ex)))];
+  if (!histEx || !exIds.includes(histEx)) histEx = exIds[0] || null;
+  const names = Object.fromEntries(sessions.flatMap((s) => s.entries.map((e) => [e.ex, e.name])));
+  let chart = '';
+  if (histEx) {
+    const kind = exInfo(histEx).kind;
+    const ser = seriesFor(histEx);
+    const pts = ser.map((x) => ({ x: dateShort(x.date), y: kind === 'bw' && x.best < 100 ? x.reps : x.best, cls: x.deload ? 'deload' : '',
+      tip: `${dateShort(x.date)}: <b>${kind === 'bw' && x.best < 100 ? x.reps + ' повт.' : fmt(x.best, 1) + ' кг'}</b>${x.deload ? ' · разгрузка' : ''}` }));
+    chart = `<div class="card">
+      <select class="input" data-a="histEx" id="histEx">${exIds.map((id) => `<option value="${id}" ${id === histEx ? 'selected' : ''}>${esc(names[id] || exInfo(id).title)}</option>`).join('')}</select>
+      <div class="muted small" style="margin:10px 2px 4px">${kind === 'bw' ? 'Сумма повторов за тренировку' : kind === 'assist' ? 'Сила с учётом помощи гравитрона, кг (оценка 1ПМ)' : 'Сила, кг — расчётный максимум на 1 повтор по лучшему подходу'}</div>
+      ${pts.length ? lineChart(pts) : ''}</div>`;
+  }
+  const volPts = sessions.slice(0, 24).reverse().map((s) => ({ x: dateShort(s.date), y: sessionVolume(s) / 1000, tip: `${dateShort(s.date)} · ${esc(programById(s.programId)?.title || '')}: <b>${fmt(sessionVolume(s) / 1000, 1)} т</b>` }));
+  return `<div class="page">
+    ${sessions.length ? `
+      <div class="sec" style="margin-top:4px"><h2>Прогресс упражнения</h2></div>${chart}
+      ${volPts.length >= 2 ? `<div class="sec"><h2>Объём тренировок</h2><span class="muted">тонн</span></div><div class="card">${lineChart(volPts)}</div>` : ''}
+      <div class="sec"><h2>Все тренировки</h2><span class="muted">${sessions.length}</span></div>
+      <div class="grid">${sessions.map(sessionRow).join('')}</div>`
+    : `<div class="empty">${ic('history')}<div>Здесь появятся завершённые тренировки</div></div>`}
+  </div>`;
+}
+export function onHistEx(sel) { histEx = sel.value; render(); }
+
+// ================= РЕКОРДЫ =================
+function recordsView() {
+  const recs = records().sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+  if (!recs.length) return `<div class="page"><div class="empty">${ic('trophy')}<div>Рекорды появятся после первых тренировок</div></div></div>`;
+  return `<div class="page"><div class="grid grid-auto">${recs.map((r) => {
+    const info = exInfo(r.ex);
+    const main = info.kind === 'assist'
+      ? `${kg(r.maxKg)} кг помощи × ${r.maxKgReps}`
+      : info.kind === 'bw' && !r.maxKg ? `${r.maxReps} повторов`
+      : `${kg(r.maxKg)} кг × ${r.maxKgReps}`;
+    return `<button class="card" style="text-align:left" data-a="tech" data-ex="${r.ex}" data-name="${esc(r.name)}">
+      <div class="row between"><span class="muted small">${esc(r.name)}</span>${ic('trophy')}</div>
+      <div style="font:800 24px/1.2 var(--fontD);margin-top:6px">${main}</div>
+      <div class="muted small" style="margin-top:4px">${r.maxKgDate ? dateLong(r.maxKgDate) : dateLong(r.date)}${info.kind === 'kg' && r.bestSet?.kg ? ` · расчётный 1ПМ ${fmt(r.bestScore, 1)} кг` : ''}</div>
+    </button>`;
+  }).join('')}</div></div>`;
+}
+
+// ================= ДОМА =================
+function homeView() {
+  const list = live('homePrograms');
+  return `<div class="page">
+    ${list.length ? `<div class="grid">${list.map((h) => `<div class="card">
+        <div class="row between"><div><b style="font-size:17px">${esc(h.title)}</b><div class="muted small">${h.blocks.reduce((a, b) => a + b.items.length, 0)} упражнений</div></div>
+        <div class="row" style="gap:4px"><button class="iconbtn" data-a="editHome" data-id="${h.id}">${ic('edit')}</button><button class="btn sm pri" data-a="startHome" data-id="${h.id}">${ic('play')}Начать</button></div></div>
+        <ul class="prog__lines" style="margin-top:8px">${h.blocks.flatMap((b) => b.items).map((it) => `<li>${esc(it.name)}${it.lines.length ? ': ' + esc(it.lines.join(', ')) : ''}</li>`).join('')}</ul>
+      </div>`).join('')}</div>`
+    : `<div class="empty">${ic('home')}<div>Домашних программ пока нет</div></div>`}
+    <button class="btn block" style="margin-top:12px" data-a="editHome">${ic('plus')}Новая домашняя программа</button>
+  </div>`;
+}
+on('startHome', (el) => { const s = createSession(el.dataset.id, today()); openRoute({ name: 'session', id: s.id }); });
+on('editHome', (el) => {
+  const h = el.dataset.id ? get('homePrograms', el.dataset.id) : null;
+  const text = h ? h.blocks.flatMap((b) => b.items).map((it) => `${it.name}: ${it.lines.join(', ')}`).join('\n') : '';
+  openSheet(`${sheetHead(h ? 'Домашняя программа' : 'Новая домашняя программа')}
+    <label class="field"><span>Название</span><input class="input" id="hpTitle" value="${esc(h?.title || '')}" placeholder="Дом #1"></label>
+    <label class="field" style="margin-top:10px"><span>Упражнения — по одному в строке</span><textarea class="input" id="hpText" rows="8" placeholder="Отжимания: 15, 15, 12\nПриседания с гантелями: 12 x 10 кг, 12 x 10 кг">${esc(text)}</textarea></label>
+    <div class="foot">${h ? `<button class="btn danger" data-a="delHome" data-id="${h.id}">${ic('trash')}</button>` : ''}<button class="btn pri" data-a="saveHome" data-id="${h?.id || ''}">${ic('check')}Сохранить</button></div>`);
+});
+on('saveHome', (el) => {
+  const title = $('#hpTitle').value.trim() || 'Дома';
+  const items = $('#hpText').value.split('\n').map((l) => l.trim()).filter(Boolean).map((l, i) => {
+    const [name, rest = ''] = l.split(/:(.*)/s);
+    const known = Object.entries(EXERCISES).find(([, v]) => v.title.toLowerCase() === name.trim().toLowerCase());
+    return { ex: known ? known[0] : 'h_' + name.trim().toLowerCase().replace(/[^a-zа-я0-9]+/gi, '_'), name: name.trim(), lines: rest.split(',').map((x) => x.trim()).filter(Boolean) };
+  });
+  if (!items.length) { toast('Добавь хотя бы одно упражнение'); return; }
+  const id = el.dataset.id || uid();
+  put('homePrograms', { id, kind: 'home', title, focus: 'Дома', blocks: items.map((it, i) => ({ n: (i + 1) + ')', type: 'single', color: null, items: [it] })) }, 'homePrograms');
+  closeSheet(); render();
+});
+on('delHome', (el) => { del('homePrograms', el.dataset.id); closeSheet(); render(); });
