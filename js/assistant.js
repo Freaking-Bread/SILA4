@@ -5,6 +5,7 @@ import { parseFoods, intents, norm } from './parse.js';
 import {
   food, nutr, sum, targets, remaining, today, recommend, combos, cheapProtein, allFoods, r0, money, cur,
   dayEntries, mealNutr, planDay, planFor, addDays, unitLabel, recentEntries, city,
+  foodPref, isExcluded, budget, prefScores, priceOf, countedIngs,
 } from './nutrition.js';
 import { generate, aiEnabled } from './ai.js';
 
@@ -21,48 +22,95 @@ function itemFromMeal(mealId, servings = 1, est = false) {
 }
 const cityMeals = () => live('meals').filter((m) => !m.cities || m.cities.includes(city()));
 
+// Можно ли этот продукт ему вообще предлагать (память: не ест / не пробовал / жёсткие исключения / не в этом городе)
+function foodAllowed(id) {
+  const f = food(id); if (!f) return false;
+  const fp = foodPref(id);
+  if (fp.s === 'avoid' || fp.s === 'unknown') return false;
+  if (fp.cities && !fp.cities.includes(city())) return false;
+  return !isExcluded({ kind: 'food', id, name: f.name, ingredients: [{ foodId: id, g: 1 }] });
+}
+const foodTag = (id) => { const fp = foodPref(id); return [fp.rare && 'редко', fp.dish && 'только в составе блюд'].filter(Boolean).join(', '); };
+
 function ctxSummary() {
-  const t = targets(), rem = remaining();
+  const t = targets(), rem = remaining(), bd = budget();
+  const fb = [...prefScores().entries()].sort((a, b) => b[1] - a[1]);
+  const keyName = (k) => { const [type, id] = k.split(':'); return type === 'meal' ? get('meals', id)?.name : food(id)?.name; };
+  const tomorrow = addDays(today(), 1);
+  const eq = state.prefs.regions?.[city()]?.equipment;
   return {
-    цели: { ккал: t.kcal, белок: t.p, жиры: t.f, углеводы: t.c, режим: t.mode === 'cut' ? 'снижение веса с сохранением мышц' : 'поддержание' },
-    вес: { текущий: r0(t.weight * 10) / 10, цель: `${state.profile.goalMin}–${state.profile.goalMax} кг`, темп_кг_в_неделю: t.rate },
-    съедено_сегодня: dayEntries(today()).map((e) => `${e.name} (${r0(e.g)} г, ${r0(e.kcal)} ккал, Б${r0(e.p)})`),
-    осталось: { ккал: r0(rem.kcal), белок: r0(rem.p), жиры: r0(rem.f), углеводы: r0(rem.c), бюджет: rem.budget == null ? null : money(rem.budget) },
-    валюта: cur() === 'EUR' ? 'евро, Рим' : 'тенге, Караганда',
-    исключить: [...(state.prefs.excluded || []), ...(state.prefs.allergies || [])],
-    город: state.profile.city === 'rome' ? 'Рим' : 'Караганда',
-    не_ест: Object.entries(state.prefs.foods || {}).filter(([, v]) => v.s === 'avoid').map(([id]) => food(id)?.name).filter(Boolean),
-    не_пробовал: Object.entries(state.prefs.foods || {}).filter(([, v]) => v.s === 'unknown').map(([id]) => food(id)?.name).filter(Boolean),
+    сегодня: today(),
+    цели_на_день: { ккал: t.kcal, белок: t.p, жиры: t.f, углеводы: t.c, режим: t.mode === 'cut' ? 'снижение веса с сохранением мышц' : 'поддержание' },
+    вес: { текущий: r0(t.weight * 10) / 10, цель: `${state.profile.goalMin}–${state.profile.goalMax} кг`, рост: state.profile.height, возраст: state.profile.age },
+    тренировки: 'силовые 3 раза в неделю (вт, чт, сб) по 1,5–2 ч + 35 отжиманий и пресс каждое утро',
+    режим_питания: `обычно ${state.prefs.mealsPerDay || 2} больших приёма в день, большие порции — не проблема`,
+    съедено_сегодня: dayEntries(today()).map((e) => `${e.name} (${r0(e.kcal)} ккал, Б${r0(e.p)} Ж${r0(e.f)} У${r0(e.c)})`),
+    осталось_сегодня: { ккал: r0(rem.kcal), белок: r0(rem.p), жиры: r0(rem.f), углеводы: r0(rem.c) },
+    план_на_завтра: planFor(tomorrow).map((p) => get('meals', p.mealId)?.name).filter(Boolean),
+    город: city() === 'rome' ? 'Рим (цены в евро)' : 'Караганда (цены в тенге)',
+    техника_на_кухне: eq ? eq.join(', ') : 'любая',
+    бюджет_в_день: bd.soft == null ? 'не ограничен' : `${money(bd.soft)}, в исключительных случаях до ${money(bd.hard ?? bd.soft)}`,
+    ЖЁСТКО_НЕЛЬЗЯ: [...(state.prefs.excluded || []), ...(state.prefs.allergies || [])],
+    НЕ_ЕСТ: Object.entries(state.prefs.foods || {}).filter(([, v]) => v.s === 'avoid').map(([id]) => food(id)?.name).filter(Boolean),
+    не_пробовал_не_предлагать: Object.entries(state.prefs.foods || {}).filter(([, v]) => v.s === 'unknown').map(([id]) => food(id)?.name).filter(Boolean),
+    любит_продукты: Object.entries(state.prefs.foods || {}).filter(([, v]) => v.s === 'eat' && !v.rare && !v.dish && (!v.cities || v.cities.includes(city()))).map(([id]) => food(id)?.name).filter(Boolean),
     правила_вкуса: state.prefs.rules || [],
-    приоритеты: state.prefs.ranking || [],
-    блюда: cityMeals().map((m) => { const n = mealNutr(m); return `${m.id}: ${m.name} — 1 порция ${r0(n.kcal)} ккал, Б${r0(n.p)} Ж${r0(n.f)} У${r0(n.c)}${m.out ? ' (кафе/доставка)' : ''}${m.status === 'liked' ? ' (любимое)' : ''}`; }),
-    дома_есть: live('pantry').map((p) => food(p.foodId)?.name).filter(Boolean),
-    часто_ест: recentEntries(10).map((e) => e.name),
+    приоритеты_по_порядку: state.prefs.ranking || [],
+    его_блюда: cityMeals().filter((m) => !isExcluded({ kind: 'meal', meal: m, ingredients: countedIngs(m), name: m.name }))
+      .map((m) => { const n = mealNutr(m); return `${m.id}: ${m.name} — 1 порция ${r0(n.kcal)} ккал, Б${r0(n.p)} Ж${r0(n.f)} У${r0(n.c)}${n.costKnown && n.cost ? ', ' + money(n.cost) : ''}${m.out ? ' (кафе/доставка)' : ''}${m.status === 'liked' ? ' (любимое)' : m.status === 'suggested' ? ' (ещё не пробовал)' : ''}`; }),
+    нравится_по_истории: fb.filter(([, v]) => v > 0.5).slice(0, 10).map(([k]) => keyName(k)).filter(Boolean),
+    отказывался: fb.filter(([, v]) => v < -0.5).slice(-10).map(([k]) => keyName(k)).filter(Boolean),
+    ел_последние_дни: recentEntries(12).map((e) => `${e.name} (${e.date})`),
+    дома_есть: live('pantry').filter((p) => !p.city || p.city === city()).map((p) => food(p.foodId)?.name).filter(Boolean),
   };
 }
 
+// Справочник только из разрешённых продуктов — запрещённых модель просто не видит
 function catalog() {
-  return allFoods().map((f) => `${f.id}: ${f.name} — на 100 г ${f.kcal} ккал, Б${f.p} Ж${f.f} У${f.c}; порция «${f.unit}» = ${f.unitG} г`).join('\n');
+  return allFoods().filter((f) => foodAllowed(f.id)).map((f) => {
+    const pr = priceOf(f); const tag = foodTag(f.id);
+    return `${f.id}: ${f.name} — 100 г: ${f.kcal} ккал, Б${f.p} Ж${f.f} У${f.c}; «${f.unit}» = ${f.unitG} г${pr != null ? `; ${money(pr)}/кг` : ''}${tag ? ` [${tag}]` : ''}`;
+  }).join('\n');
 }
 
-const SYSTEM = `Ты — персональный ассистент по питанию в приложении SILA4. Отвечай только по-русски, коротко, дружелюбно, без воды.
-Пользователь очень избирательный в еде — предлагай только то, что согласуется с его любимыми блюдами и тем, что он ест; никогда не предлагай исключённые продукты.
-Цифры КБЖУ итогов НЕ считай в тексте — приложение посчитает их само по справочнику. Твоя задача — понять, что съедено (продукт и граммы), и дать совет.
-Если пользователь называет своё блюдо из списка «блюда» (скрэмбл, поке, макчикен и т.п.) — используй его КБЖУ из списка, это точные значения.
-Верни строго JSON: {"reply": "текст ответа", "items": [{"mealId": "id блюда из списка или null", "servings": число порций, "foodId": "id из справочника или null", "name": "название", "grams": число, "kcal": число, "p": число, "f": число, "c": число}], "wantsLog": true/false}
-items — то, что пользователь съел или о чём спрашивает (если просит совет без конкретной еды — пустой массив). Для блюда из списка — mealId и servings. Если продукта нет в справочнике — foodId:null и оцени КБЖУ сам (на указанные граммы).
-Если вопрос про завтра или «как насчёт…» — оцени набор против полной дневной нормы, скажи, сколько останется белка и калорий, и чем конкретно добрать из его блюд и продуктов.
-Граммовку определяй реалистично (яйцо 55 г, чизбургер 113 г и т.д.). Если на фото — оцени вес порций по фото.`;
+function history() {
+  return live('chat').filter((m) => !m.typing).sort((a, b) => a.t - b.t).slice(-8)
+    .map((m) => `${m.role === 'me' ? 'Он' : 'Ты'}: ${(m.text || '').slice(0, 400)}${m.dishes?.length ? ' [предложены: ' + m.dishes.map((d) => d.name).join(', ') + ']' : ''}`).join('\n');
+}
+
+const SYSTEM = `Ты — личный нутрициолог и повар в приложении SILA4. Пользователь — парень 24 лет, силовые тренировки, сейчас снижает вес с сохранением мышц. Отвечай по-русски, коротко, по делу, дружелюбно, без воды и без морали.
+
+ГЛАВНОЕ:
+1. Белок — приоритет. Норма ≈2 г на кг веса (в целях дня). Он ест 1–2 раза в день, поэтому в одном приёме нормально 50–80 г белка.
+2. Никогда не предлагай то, что в ЖЁСТКО_НЕЛЬЗЯ, НЕ_ЕСТ и не_пробовал_не_предлагать. Перед ответом проверь каждый ингредиент по этим спискам. Используй только продукты из справочника (он уже очищен от запрещённого) и его блюда.
+3. Соблюдай правила_вкуса (например: без видимого жира и куриной кожи; каши только на молоке с сахаром; кетчуп только вместе с майонезом; рыба без костей). Продукты с пометкой [только в составе блюд] — не предлагай отдельно, [редко] — не чаще раза в неделю.
+4. Учитывай город, технику на кухне (нет духовки — не предлагай запекание в духовке), бюджет на день и приоритеты_по_порядку (вкус важнее всего).
+5. Разнообразие: не предлагай то, что он ел вчера-сегодня (ел_последние_дни), и не повторяй блюда, которые уже предлагал в этом разговоре.
+6. Жиры ему не страшны в разумных пределах — не урезай их искусственно, если калории в норме.
+
+КАК ПРЕДЛАГАТЬ БЛЮДА:
+- Сначала смотри его_блюда (особенно любимые) — если подходят, предложи их по mealId с количеством порций.
+- Затем можно придумать 1–3 НОВЫХ вкусных блюда (нормальная еда, как в кафе или дома, не «ПП-прикол») из продуктов справочника — в поле dishes, с граммами каждого ингредиента по foodId. Граммы реалистичные, рецепт простой (до 30 мин, если он не просит иного).
+- Подгоняй граммовку так, чтобы закрыть остаток белка и уложиться в калории дня (вопрос про завтра — считай от полной нормы).
+- КБЖУ в тексте можно называть примерно — точные цифры приложение посчитает само по справочнику.
+
+ФОРМАТ — строго JSON:
+{"reply": "текст ответа (можно **жирный**)",
+ "items": [{"mealId": "id его блюда или null", "servings": число, "foodId": "id продукта или null", "name": "название", "grams": число, "kcal": число, "p": число, "f": число, "c": число}],
+ "dishes": [{"name": "название", "why": "коротко: чем хорош", "steps": "как приготовить в 1–3 предложениях", "ingredients": [{"foodId": "id из справочника", "grams": число}]}],
+ "wantsLog": true/false}
+items — то, что он съел или о чём конкретно спрашивает (его блюда по mealId, продукты по foodId; чего нет в справочнике — foodId:null и оцени КБЖУ сам). dishes — твои новые предложения (пусто, если не нужны). Граммовку оценивай реалистично (яйцо 55 г и т.п.), по фото — по виду порции.`;
 
 export async function ask({ text = '', image = null, audio = null }) {
   const local = localAnswer(text);
-  // локально отвечаем только на простую запись съеденного; вопросы и советы — к ИИ, если он подключён
-  const q = intents(text).question;
-  if (!aiEnabled() || (!image && !audio && local.confident && !q)) return local;
-  const parts = [{ text: `Контекст пользователя:\n${JSON.stringify(ctxSummary())}\n\nСправочник продуктов:\n${catalog()}\n\nЛокальный движок рекомендует сейчас: ${recommend({ n: 6 }).map((c) => `${c.name} (${c.n.label}, Б${r0(c.n.p)}, ${r0(c.n.kcal)} ккал)`).join('; ')}\n\nСообщение: ${text || (image ? 'Что на фото? Оцени и посчитай.' : 'Голосовое сообщение')}` }];
+  const i0 = intents(text);
+  // локально отвечаем только на простую запись съеденного; вопросы, советы и подбор — к ИИ, если он подключён
+  const thinky = i0.question || i0.suggest || i0.cheap || i0.pantry || !local.confident;
+  if (!aiEnabled() || (!image && !audio && !thinky)) return local;
+  const parts = [{ text: `Память о пользователе:\n${JSON.stringify(ctxSummary())}\n\nСправочник разрешённых продуктов:\n${catalog()}\n\nНедавний разговор:\n${history() || '—'}\n\nЛокальный движок сейчас советует: ${recommend({ n: 6 }).map((c) => `${c.name} (${c.n.label}, Б${r0(c.n.p)}, ${r0(c.n.kcal)} ккал)`).join('; ')}\n\nНовое сообщение: ${text || (image ? 'Что на фото? Оцени и посчитай.' : 'Голосовое сообщение')}` }];
   if (image) parts.push({ inline_data: { mime_type: image.mime, data: image.data } });
   if (audio) parts.push({ inline_data: { mime_type: audio.mime, data: audio.data } });
-  const res = await generate(parts, { system: SYSTEM });
+  const res = await generate(parts, { system: SYSTEM, temperature: 0.6, timeout: 40000 });
   if (!res) {
     if (image || audio) return { text: 'ИИ сейчас недоступен (нет сети или исчерпан бесплатный лимит). Опиши еду текстом — посчитаю сам.', source: 'local' };
     return { ...local, note: 'ИИ недоступен — ответил локальный движок' };
@@ -73,10 +121,17 @@ export async function ask({ text = '', image = null, audio = null }) {
     if (it.foodId && food(it.foodId)) return itemFromFood(it.foodId, g, !!image);
     return { foodId: null, name: it.name || 'Блюдо', g, label: g + ' г', kcal: +it.kcal || 0, p: +it.p || 0, f: +it.f || 0, c: +it.c || 0, cost: null, est: true };
   });
-  const out = { text: res.reply || '', items, source: 'ai', estimate: !!image || items.some((i) => i.est), planDate: local.planDate };
+  // новые блюда: проверяем по памяти и пересчитываем КБЖУ сами
+  let dropped = 0;
+  const dishes = (res.dishes || []).map((d) => {
+    const ings = (d.ingredients || []).filter((x) => x.foodId && food(x.foodId) && +x.grams > 0).map((x) => ({ foodId: x.foodId, g: Math.round(+x.grams) }));
+    if (!ings.length || ings.some((x) => !foodAllowed(x.foodId))) { dropped++; return null; }
+    const n = sum(ings.map((x) => nutr(x.foodId, x.g)));
+    return { name: String(d.name || 'Блюдо').slice(0, 80), why: String(d.why || '').slice(0, 200), steps: String(d.steps || '').slice(0, 600), ingredients: ings, kcal: n.kcal, p: n.p, f: n.f, c: n.c, cost: n.costKnown ? n.cost : null };
+  }).filter(Boolean).slice(0, 4);
+  const out = { text: res.reply || '', items, dishes, source: 'ai', estimate: !!image || items.some((i) => i.est), planDate: local.planDate };
+  if (dropped) out.note = `Скрыл ${dropped} ${dropped === 1 ? 'вариант' : 'варианта'} с продуктами, которые ты не ешь`;
   if (items.length) out.totals = sum(items);
-  const i = intents(text);
-  if (i.suggest || (!items.length && !text)) out.combos = combos({ count: 2 });
   return out;
 }
 
@@ -170,3 +225,4 @@ function plural(n, a, b, c) {
   if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return b;
   return c;
 }
+export { ctxSummary as _ctx, catalog as _catalog }; // для отладки

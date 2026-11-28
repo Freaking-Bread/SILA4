@@ -561,3 +561,13 @@ button.li:hover, .li.tap:hover { background: var(--s2); }
 .dish__foot > .btn:not(.grow) { flex: none; width: 46px; padding: 0; }
 .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .grid4 .input { text-align: center; }
+
+/* ---------- блюда, предложенные ИИ ---------- */
+.dishes { display: grid; gap: 8px; margin-top: 10px; }
+.aidish { background: var(--s2); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+.aidish__h { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.aidish__h b { font-size: 15px; }
+.aidish__h .num { color: var(--food); font-weight: 800; white-space: nowrap; }
+.aidish__why { margin-top: 6px; font-size: 13.5px; color: var(--t2); }
+.aidish__ing { margin-top: 6px; font-size: 13px; color: var(--t1); line-height: 1.45; }
+.aidish__st { margin-top: 6px; font-size: 13px; color: var(--t3); line-height: 1.45; }

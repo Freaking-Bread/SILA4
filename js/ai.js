@@ -38,7 +38,7 @@ export async function testKey(key) {
 }
 
 // parts: [{text}] или [{inline_data:{mime_type,data}}]
-export async function generate(parts, { system = '', json = true, timeout = 25000 } = {}) {
+export async function generate(parts, { system = '', json = true, timeout = 25000, temperature = 0.4 } = {}) {
   const key = aiKey();
   if (!key || !navigator.onLine || Date.now() < cooldownUntil) return null;
   const models = await listModels(key);
@@ -52,7 +52,7 @@ export async function generate(parts, { system = '', json = true, timeout = 2500
         body: JSON.stringify({
           systemInstruction: system ? { parts: [{ text: system }] } : undefined,
           contents: [{ role: 'user', parts }],
-          generationConfig: { temperature: 0.4, ...(json ? { responseMimeType: 'application/json' } : {}) },
+          generationConfig: { temperature, ...(json ? { responseMimeType: 'application/json' } : {}) },
         }),
       });
       clearTimeout(timer);

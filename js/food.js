@@ -313,6 +313,16 @@ function msgView(m) {
         ${m.logged ? `<span class="pill up">${ic('check')}${m.planDate ? 'в плане' : 'в дневнике'}</span>` : `<button class="btn sm food" data-a="chatLog" data-mid="${m.id}">${ic('plus')}${m.planDate ? 'В план на завтра' : 'В дневник'}</button>`}</div></div>` : ''}
     ${m.suggest?.length ? `<div class="msg__items">${m.suggest.map((c, i) => `<div class="msg__item"><div class="grow"><div>${esc(c.name)} <span class="dim small">${esc(c.label)}</span></div><div class="macros">${r0(c.kcal)} ккал · Б ${r0(c.p)}${c.cost != null ? ' · ' + money(c.cost) : ''}</div></div>
         ${m.planDate && c.kind !== 'meal' ? '' : `<button class="btn sm" data-a="chatSugLog" data-mid="${m.id}" data-i="${i}">${m.planDate ? 'В план' : 'Съел'}</button>`}</div>`).join('')}</div>` : ''}
+    ${m.dishes?.length ? `<div class="dishes">${m.dishes.map((d, i) => `<div class="aidish">
+      <div class="aidish__h"><b>${esc(d.name)}</b><span class="num">${r0(d.kcal)} ккал</span></div>
+      <div class="macros">${macroLine(d)}${d.cost != null ? ' · ' + money(d.cost) : ''}</div>
+      ${d.why ? `<div class="aidish__why">${esc(d.why)}</div>` : ''}
+      <div class="aidish__ing">${d.ingredients.map((x) => `${esc(food(x.foodId)?.name || x.foodId)} ${r0(x.g)} г`).join(' · ')}</div>
+      ${d.steps ? `<div class="aidish__st">${esc(d.steps)}</div>` : ''}
+      <div class="row wrap" style="gap:6px;margin-top:10px">${d.saved ? `<span class="pill up">${ic('check')}в блюдах</span>` : `<button class="btn sm" data-a="dishSave" data-mid="${m.id}" data-i="${i}">${ic('book')}В блюда</button>`}
+        <button class="btn sm" data-a="dishPlan" data-mid="${m.id}" data-i="${i}">${ic('cal')}${m.planDate ? 'В план на завтра' : 'В план'}</button>
+        <button class="btn sm food" data-a="dishLog" data-mid="${m.id}" data-i="${i}">${ic('check')}Съел</button></div>
+    </div>`).join('')}</div>` : ''}
     ${m.estimate ? '<div class="small" style="margin-top:8px;color:var(--warn)">≈ Значения по фото или оценке ИИ — приблизительные</div>' : ''}
     <div class="msg__src"><span class="pill">${m.source === 'ai' ? ic('spark') + 'ИИ' : ic('bolt') + 'офлайн'}</span>${m.note ? `<span class="pill warn">${esc(m.note)}</span>` : ''}</div>
   </div>`;
@@ -336,7 +346,7 @@ async function sendChat({ text = '', image = null, audio = null, thumb = null })
   del('chat', typing.id, 'chat');
   put('chat', {
     id: uid(), role: 'bot', t: Date.now(), text: res.text, source: res.source, note: res.note, estimate: res.estimate,
-    planDate: res.planDate || null,
+    planDate: res.planDate || null, dishes: res.dishes || [],
     items: (res.items || []).map((it) => ({ mealId: it.mealId, foodId: it.foodId, name: it.name, g: it.g, kcal: it.kcal, p: it.p, f: it.f, c: it.c, cost: it.cost, est: it.est, per: it.g ? { kcal: it.kcal / it.g, p: it.p / it.g, f: it.f / it.g, c: it.c / it.g, cost: it.cost == null ? null : it.cost / it.g } : null })),
     suggest: packSuggest(res),
   }, 'chat');
@@ -418,6 +428,27 @@ on('chatLog', (el) => {
     else logEntry(today(), { name: it.name, g: it.g, kcal: it.kcal, p: it.p, f: it.f, c: it.c, cost: it.cost, cur: cur(), est: true, src: 'ai' });
   }
   m.logged = true; put('chat', m, 'chat'); render(); toast('Записано в дневник');
+});
+// предложенные ИИ блюда: сохранить как своё блюдо (в «Попробовать»), в план или сразу в дневник
+function dishToMeal(m, i) {
+  const d = m.dishes[i];
+  if (d.mealId && get('meals', d.mealId)) return get('meals', d.mealId);
+  const meal = put('meals', { id: 'ai_' + uid(), name: d.name, status: 'suggested', yield: 1, ingredients: d.ingredients.map((x) => ({ ...x })), steps: d.steps ? [{ d: d.steps }] : [], src: 'ai' }, 'meals');
+  d.mealId = meal.id; d.saved = true; put('chat', m, 'chat');
+  return meal;
+}
+on('dishSave', (el) => { const m = get('chat', el.dataset.mid); if (!m) return; dishToMeal(m, +el.dataset.i); render(); toast('Сохранено в «Блюда» → «Попробовать»'); });
+on('dishPlan', (el) => {
+  const m = get('chat', el.dataset.mid); if (!m) return;
+  const meal = dishToMeal(m, +el.dataset.i);
+  const date = m.planDate || today();
+  put('plan', { id: city() + ':' + date + ':' + uid(), city: city(), date, mealId: meal.id, servings: 1, t: Date.now() }, 'plan');
+  render(); toast(date === today() ? 'Добавлено в план на сегодня' : 'Добавлено в план на завтра');
+});
+on('dishLog', (el) => {
+  const m = get('chat', el.dataset.mid); const d = m?.dishes?.[+el.dataset.i]; if (!d) return;
+  const rec = logEntry(today(), { name: d.name, g: d.ingredients.reduce((t, x) => t + x.g, 0), kcal: d.kcal, p: d.p, f: d.f, c: d.c, cost: d.cost, cur: cur(), src: 'ai' });
+  toast('Записано в дневник', () => { del('diary', rec.id); render(); });
 });
 on('chatSugLog', (el) => {
   const m = get('chat', el.dataset.mid); const c = m?.suggest?.[+el.dataset.i]; if (!c) return;
