@@ -1,7 +1,7 @@
 // Генерирует img/program.jpg из js/program.js (те же данные, что и в приложении).
 // Запуск: node tools/program-jpg.mjs  → затем скриншот headless Chrome (см. README).
 import { writeFileSync } from 'node:fs';
-import { PROGRAMS, HOME_DAILY, DAYS_RU } from '../js/program.js';
+import { PROGRAMS, DAYS_RU } from '../js/program.js';
 
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 const DAY_FULL = ['Воскресенье', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота'];
@@ -40,9 +40,6 @@ td.r{color:#D7FF3A;font-weight:700}
 <header><svg viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#EEFF6A"/><stop offset="1" stop-color="#8CFF3A"/></linearGradient></defs><circle cx="32" cy="32" r="25" fill="none" stroke="url(#g)" stroke-width="6"/><path d="M35.5 13L21 35h10l-3 16 15.5-23H33z" fill="url(#g)"/></svg>
 <div><h1>SILA<b>4</b> · Программа</h1><p>${PROGRAMS.map((p) => DAYS_RU[p.day]).join(' · ')}</p></div></header>
 ${PROGRAMS.map(card).join('')}
-<section class="w"><div class="day">Каждый день</div><h2>Дома</h2>
-${HOME_DAILY.map((h) => `<div class="b"><div class="ex">${esc(h.name)}: <i>${h.target} ${esc(h.unit)}</i></div><div class="note">${esc(h.note)}</div></div>`).join('')}
-</section>
 </div></body></html>`;
 
 writeFileSync(new URL('./program.html', import.meta.url), html);

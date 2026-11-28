@@ -394,12 +394,6 @@ function programView() {
           <ul class="prog__lines">${it.lines.map((l, i) => `<li>${esc(l)}${i === 0 && it.warm ? ' <span class="pill acc" style="font-style:normal">подвод</span>' : ''}</li>`).join('')}</ul>`).join('')}
       </div>`).join('')}
     </section>`).join('')}
-    <section class="prog">
-      <div class="day">Каждый день</div>
-      <h3>Дома</h3>
-      ${HOME_DAILY.map((h) => `<div class="prog__b"><div class="prog__ex" data-a="tech" data-ex="${h.ex}" data-name="${esc(h.name)}"><span>${esc(h.name)}: ${h.target} ${esc(h.unit)}</span><span class="tlink">${ic('info')}</span></div>
-        <div class="muted small" style="margin-top:4px">${esc(h.note)}</div></div>`).join('')}
-    </section>
   </div>`;
 }
 
