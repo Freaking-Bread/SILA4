@@ -6,6 +6,7 @@ export const ui = {
   sub: local.get('sub', { fit: 'today', food: 'diary' }),
   route: null, // {name, ...params} — экран поверх вкладки (тренировка, итоги, блюдо…)
 };
+if (ui.sub.food === 'foods') ui.sub.food = 'diary'; // вкладка «Продукты» убрана
 
 let renderFn = () => {};
 export const setRender = (fn) => (renderFn = fn);

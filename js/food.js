@@ -14,8 +14,8 @@ import { ui, render, go } from './nav.js';
 import { actions, esc, ic, on, openSheet, closeSheet, sheetHead, toast, lineChart, fmt, md, dateLong, dateShort, dow, RU_DOW, RU_DOW_S, $, $$, compressImage, pickFile, monoCover } from './ui.js';
 
 export const FOOD_SUBS = [
-  ['diary', 'Дневник', 'flame'], ['chat', 'Ассистент', 'spark'], ['meals', 'Блюда', 'book'],
-  ['plan', 'План', 'cal'], ['pantry', 'Дома и покупки', 'cart'], ['foods', 'Продукты', 'search'],
+  ['diary', 'Дневник', 'flame'], ['meals', 'Блюда', 'book'], ['plan', 'План', 'cal'],
+  ['pantry', 'Дома и покупки', 'cart'], ['chat', 'Ассистент', 'spark'],
 ];
 
 let diaryDate = today();
@@ -30,7 +30,6 @@ export function renderFood() {
   if (sub === 'meals') return mealsView();
   if (sub === 'plan') return planView();
   if (sub === 'pantry') return pantryView();
-  if (sub === 'foods') return foodsView();
   return diaryView();
 }
 
@@ -258,7 +257,7 @@ function drawAddResults(q) {
     ? live('meals').filter((m) => !nq || normQ(m.name).includes(nq)).sort((a, b) => blocked(a) - blocked(b) || a.name.localeCompare(b.name, 'ru')).map((m) => ({ id: m.id, name: m.name, sub: `${r0(mealNutr(m).kcal)} ккал · Б ${r0(mealNutr(m).p)} на порцию`, t: 'meal', pic: mealThumb(m) }))
     : allFoods().filter((f) => !nq || normQ(f.name).includes(nq) || (f.aliases || []).some((a) => normQ(a).startsWith(nq))).sort((a, b) => badRank(a.id) - badRank(b.id)).map((f) => ({ id: f.id, name: f.name, sub: `${f.kcal} ккал · Б ${f.p} на 100 г`, t: 'food', badge: badge(f.id) }));
   box.innerHTML = items.length ? `<div class="list" style="margin-top:10px">${items.slice(0, 60).map((x) => `<button class="li" data-a="addPick" data-t="${x.t}" data-id="${x.id}">${x.pic || ''}<div class="li__main"><div class="li__t">${esc(x.name)} ${x.badge || ''}</div><div class="li__s">${esc(x.sub)}</div></div>${ic('plus')}</button>`).join('')}</div>`
-    : `<div class="empty small">Ничего не нашлось${addTab === 'foods' ? ' — добавь продукт во вкладке «Продукты»' : ''}</div>`;
+    : `<div class="empty small">Ничего не нашлось</div>`;
 }
 on('addPick', (el) => {
   const isMeal = el.dataset.t === 'meal';
