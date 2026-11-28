@@ -1,10 +1,10 @@
 // Тренировки: история, сравнение подходов, анализ прогресса (с учётом колебаний, разгрузок и смены интенсивности),
 // офлайн-рекомендации по нагрузке, личные рекорды.
 import { state, live } from './db.js';
-import { PROGRAMS, programSets } from './program.js';
+import { PROGRAMS, ARCHIVE_PROGRAMS, programSets } from './program.js';
 import { exInfo } from './exercises.js';
 
-export const programById = (id) => PROGRAMS.find((p) => p.id === id) || live('homePrograms').find((p) => p.id === id);
+export const programById = (id) => PROGRAMS.find((p) => p.id === id) || ARCHIVE_PROGRAMS.find((p) => p.id === id) || live('homePrograms').find((p) => p.id === id);
 export const allPrograms = () => [...PROGRAMS, ...live('homePrograms')];
 
 export function programItems(p) {
@@ -56,11 +56,14 @@ export function exMetric(sets, kind) {
 }
 
 // История упражнения: из сохранённых тренировок + исходная запись из программы (точка отсчёта).
-export function exHistory(exId, { beforeId = null, includeProgram = true } = {}) {
+export function exHistory(exId, { beforeId = null, includeProgram = true, programId = null } = {}) {
   const out = [];
   if (includeProgram) {
-    for (const p of PROGRAMS) for (const b of p.blocks) for (const it of b.items) {
-      if (it.ex === exId) out.push({ id: 'prog:' + p.id, date: '0000-00-00', sets: programSets(it), fromProgram: true, deload: false, intensity: 'normal' });
+    // точка отсчёта — план из программы (той же тренировки, если она известна)
+    const progs = programId && PROGRAMS.some((p) => p.id === programId) ? PROGRAMS.filter((p) => p.id === programId) : PROGRAMS;
+    let added = false;
+    for (const p of progs) for (const b of p.blocks) for (const it of b.items) {
+      if (it.ex === exId && !added && programSets(it).length && (added = true)) out.push({ id: 'prog:' + p.id, date: '0000-00-00', sets: programSets(it), fromProgram: true, deload: false, intensity: 'normal' });
     }
   }
   const sessions = live('sessions').filter((s) => s.done || s.id === beforeId).sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt);
@@ -72,8 +75,8 @@ export function exHistory(exId, { beforeId = null, includeProgram = true } = {})
   return out;
 }
 
-export function lastSets(exId, beforeId) {
-  const h = exHistory(exId, { beforeId });
+export function lastSets(exId, beforeId, programId = null) {
+  const h = exHistory(exId, { beforeId, programId });
   return h.length ? h[h.length - 1] : null;
 }
 
@@ -85,7 +88,7 @@ export function exStatus(exId, curSets, session) {
   const kind = exInfo(exId).kind;
   const cur = exMetric(curSets, kind);
   if (!cur) return null;
-  const hist = exHistory(exId, { beforeId: session.id }).filter((h) => !h.deload && h.intensity === 'normal');
+  const hist = exHistory(exId, { beforeId: session.id, programId: session.programId }).filter((h) => !h.deload && h.intensity === 'normal');
   if (session.deload) return { code: 'deload', delta: null };
   if (!hist.length) return { code: 'new', delta: null };
   const metrics = hist.map((h) => exMetric(h.sets, kind)).filter(Boolean);
@@ -129,10 +132,16 @@ export const STATUS = {
 };
 
 // ---------- рекомендации после тренировки ----------
-function topReps(exId) {
-  let top = 0;
-  for (const p of PROGRAMS) for (const b of p.blocks) for (const it of b.items) if (it.ex === exId) top = Math.max(top, ...programSets(it).map((s) => s.reps));
-  return top || 12;
+export function planItem(exId, programId) {
+  const p = PROGRAMS.find((x) => x.id === programId);
+  for (const pr of p ? [p] : PROGRAMS) for (const b of pr.blocks) for (const it of b.items) if (it.ex === exId) return it;
+  return null;
+}
+function repRange(exId, programId) {
+  const it = planItem(exId, programId);
+  if (it?.range) return it.range;
+  const top = it ? Math.max(0, ...programSets(it).map((s) => s.reps)) : 0;
+  return [Math.max(1, (top || 12) - 2), top || 12];
 }
 
 export function adviseExercise(exId, sets, session) {
@@ -142,11 +151,11 @@ export function adviseExercise(exId, sets, session) {
   if (!valid.length) return null;
   const sv = session.survey || {};
   const st = exStatus(exId, sets, session);
-  const top = topReps(exId);
+  const [lo, top] = repRange(exId, session.programId);
   const maxKg = Math.max(...valid.map((s) => s.kg || 0));
-  const working = kind === 'kg' && maxKg > 0 ? valid.filter((s) => (s.kg || 0) >= maxKg * 0.8) : valid;
+  const working = kind === 'kg' && maxKg > 0 ? valid.filter((s) => (s.kg || 0) >= maxKg * 0.85) : valid;
   const allTop = working.every((s) => s.reps >= top && !s.bad && !s.fail);
-  const short = working.filter((s) => s.reps < top - 2 || s.fail).length;
+  const short = working.filter((s) => s.reps < lo || s.fail).length;
   const bad = working.some((s) => s.bad);
   const painHere = sv.pain && (sv.painEx || []).includes(exId);
   const step = info.step;

@@ -1,6 +1,6 @@
 // Раздел «Треша»: сегодня, тренировка (запись подходов), итоги и советы, программа, бег, история, рекорды, домашние программы.
 import { state, live, get, put, del, uid, local } from './db.js';
-import { PROGRAMS, RUN_PLANS, programSets } from './program.js';
+import { PROGRAMS, RUN_PLANS, HOME_DAILY, programSets } from './program.js';
 import { EXERCISES, MUSCLES_RU, exInfo, ytLink } from './exercises.js';
 import { muscleMap } from './muscles.js';
 import {
@@ -12,7 +12,7 @@ import { ui, render, go, openRoute, back } from './nav.js';
 import { esc, ic, on, openSheet, closeSheet, sheetHead, toast, lineChart, fmt, dateLong, dateShort, dow, RU_DOW, RU_DOW_S, $, $$ } from './ui.js';
 
 export const FIT_SUBS = [
-  ['today', 'Сегодня', 'bolt'], ['program', 'Программа', 'book'], ['run', 'Бег', 'run'],
+  ['today', 'Сегодня', 'bolt'], ['program', 'Программа', 'book'],
   ['history', 'История', 'history'], ['records', 'Рекорды', 'trophy'], ['home', 'Дома', 'home'],
 ];
 
@@ -56,7 +56,7 @@ function todayView() {
   const weekStart = addDays(today(), -((dow(today()) + 6) % 7));
   const thisWeek = done.filter((s) => s.date >= weekStart && s.kind !== 'home');
   const last = done.sort((a, b) => b.date.localeCompare(a.date))[0];
-  const runsWeek = live('runs').filter((r) => r.date >= weekStart).length;
+  const tonsWeek = thisWeek.reduce((t, x) => t + sessionVolume(x), 0) / 1000;
   const homes = live('homePrograms');
 
   return `<div class="page">
@@ -75,7 +75,7 @@ function todayView() {
     </section>
     <div class="grid2" style="margin-top:12px">
       <div class="stat"><b>${thisWeek.length}<span class="dim" style="font-size:16px"> / 3</span></b><span>тренировок на неделе</span></div>
-      <div class="stat"><b>${runsWeek}</b><span>пробежек на неделе</span></div>
+      <div class="stat"><b>${fmt(tonsWeek, 1)}</b><span>тонн за неделю</span></div>
     </div>
     ${last ? `<div class="sec"><h2>Последняя</h2></div>${sessionRow(last)}` : ''}
   </div>`;
@@ -120,8 +120,8 @@ function createSession(programId, date) {
   p.blocks.forEach((b, bi) => {
     if (b.type === 'alternate') alt[bi] = alternateIndex(date) % b.items.length;
     b.items.forEach((it, ii) => {
-      const prev = lastSets(it.ex);
-      const n = Math.max(prev?.sets.length || 0, programSets(it).length || 3);
+      const prev = lastSets(it.ex, null, programId);
+      const n = programSets(it).length || it.lines.length || prev?.sets.length || 3;
       entries.push({ ex: it.ex, name: it.name, bi, ii, sets: Array.from({ length: n }, () => ({ reps: null, kg: null, bad: false, fail: false })) });
     });
   });
@@ -172,19 +172,20 @@ function exCard(s, it, bi, ii) {
   const ei = entryIndex(s, bi, ii);
   const e = s.entries[ei];
   const info = exInfo(it.ex);
-  const prev = lastSets(it.ex, s.id);
+  const prev = lastSets(it.ex, s.id, s.programId);
   const kindU = info.kind === 'assist' ? 'пом.' : 'кг';
   const st = exStatus(it.ex, e.sets, s);
   return `<div class="exc" data-ei="${ei}">
     <div class="exc__head">
-      <div class="grow"><div class="exc__name">${esc(it.name)}</div><div class="exc__sub">${esc(info.title)}${info.kind === 'assist' ? ' · вес помощи' : ''}${it.perSide ? ' · на каждую сторону' : ''}</div></div>
+      <div class="grow"><div class="exc__name">${esc(it.name)}</div><div class="exc__sub">${esc(info.title)}${info.kind === 'assist' ? ' · вес помощи' : ''}${it.perSide ? ' · на каждую сторону' : ''}</div>
+        ${it.range || it.note ? `<div class="exc__sub" style="color:var(--acc)">${it.range ? (it.range[0] === it.range[1] ? it.range[0] : it.range[0] + '–' + it.range[1]) + ' повт.' : ''}${it.range && it.note ? ' · ' : ''}${esc(it.note || '')}</div>` : ''}</div>
       <span data-st>${statusPill(st)}</span>
       <button class="iconbtn" data-a="tech" data-ex="${it.ex}" data-name="${esc(it.name)}" aria-label="Техника">${ic('info')}</button>
     </div>
-    ${prev ? `<div class="exc__prev"><span class="dim" style="background:none;padding:0">${prev.fromProgram ? 'В записях:' : 'Прошлый раз ' + dateShort(prev.date) + ':'}</span>${prev.sets.map((x) => `<span>${esc(setText(x))}</span>`).join('')}</div>` : ''}
+    ${prev ? `<div class="exc__prev"><span class="dim" style="background:none;padding:0">${prev.fromProgram ? 'План:' : 'Прошлый раз ' + dateShort(prev.date) + ':'}</span>${prev.sets.map((x) => `<span>${esc(setText(x))}</span>`).join('')}</div>` : ''}
     <div class="sets">
       <div class="sets__head"><span>#</span><span>${info.kind === 'assist' ? 'Помощь' : 'Вес'}</span><span>Повторы</span><span></span><span></span></div>
-      ${e.sets.map((set, si) => setRow(s, ei, si, set, prev?.sets[si], info.kind, kindU)).join('')}
+      ${e.sets.map((set, si) => setRow(s, ei, si, set, prev?.sets[si], info.kind, kindU, si === 0 && it.warm)).join('')}
     </div>
     <div class="row wrap" style="margin-top:8px;gap:6px">
       <button class="btn sm ghost" data-a="addSet" data-ei="${ei}">${ic('plus')}Подход</button>
@@ -195,10 +196,10 @@ function exCard(s, it, bi, ii) {
   </div>`;
 }
 
-function setRow(s, ei, si, set, prev, kind, u) {
+function setRow(s, ei, si, set, prev, kind, u, warm = false) {
   const cmp = compareSet(set, prev, kind);
   return `<div class="set" data-si="${si}">
-    <span class="set__n">${si + 1}</span>
+    <span class="set__n" ${warm ? 'title="Подводящий подход" style="color:var(--acc)"' : ''}>${warm ? 'П' : si + 1}</span>
     <span class="unit" data-u="${u}"><input class="input" inputmode="decimal" data-f="kg" value="${set.kg ?? ''}" placeholder="${prev?.kg != null ? kg(prev.kg) : (kind === 'bw' ? '—' : '')}"></span>
     <span class="unit" data-u="раз"><input class="input" inputmode="numeric" data-f="reps" value="${set.reps ?? ''}" placeholder="${prev?.reps ?? ''}"></span>
     <button class="set__flag ${set.fail ? 'fail' : set.bad ? 'bad' : ''}" data-a="flag" title="Отметка: тухлый / не смог">${set.fail ? '✕' : set.bad ? 'Т' : '·'}</button>
@@ -223,7 +224,7 @@ export function onSetInput(target) {
   refreshCard(s, ei, card);
 }
 function refreshCard(s, ei, card) {
-  const e = s.entries[ei], info = exInfo(e.ex), prev = lastSets(e.ex, s.id);
+  const e = s.entries[ei], info = exInfo(e.ex), prev = lastSets(e.ex, s.id, s.programId);
   $$('.set', card).forEach((row, si) => {
     const cmp = compareSet(e.sets[si], prev?.sets[si], info.kind);
     const ind = row.querySelector('[data-ind]');
@@ -242,7 +243,7 @@ on('addSet', (el) => { const s = curSession(); s.entries[+el.dataset.ei].sets.pu
 on('rmSet', (el) => { const s = curSession(); s.entries[+el.dataset.ei].sets.pop(); saveSession(s); render(); });
 on('copyPrev', (el) => {
   const s = curSession(); const e = s.entries[+el.dataset.ei];
-  const prev = lastSets(e.ex, s.id); if (!prev) return;
+  const prev = lastSets(e.ex, s.id, s.programId); if (!prev) return;
   prev.sets.forEach((p, i) => {
     if (!e.sets[i]) e.sets.push({ reps: null, kg: null, bad: false, fail: false });
     const t = e.sets[i];
@@ -376,6 +377,7 @@ export function techSheet(exId, name) {
 }
 
 // ================= ПРОГРАММА =================
+const rangeTxt = (r) => !r ? '' : r[0] === r[1] ? `${r[0]} повт.` : `${r[0]}–${r[1]} повт.`;
 function programView() {
   return `<div class="page">
     <div class="row between" style="margin-bottom:12px"><span class="muted">Вт · Чт · Сб</span>
@@ -385,13 +387,19 @@ function programView() {
       <h3>${esc(p.title)} (${esc(p.focus)})</h3>
       ${p.blocks.map((b) => `<div class="prog__b">
         ${b.type !== 'single' ? `<div class="prog__bh" style="color:${b.color || 'var(--t1)'}">${esc(b.n)} ${esc(b.label || '')}</div>` : ''}
-        ${b.items.map((it) => `<div class="prog__ex" data-a="tech" data-ex="${it.ex}" data-name="${esc(it.name)}">
-            ${b.type === 'single' ? `<span style="color:${b.color || 'var(--t1)'}">${esc(b.n)} ${esc(it.name)}:</span>` : `<span>${esc(it.name)}:</span>`}
-            <span class="tlink">${ic('info')}техника</span></div>
-          <ul class="prog__lines">${it.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`).join('')}
+        ${b.items.map((it, k) => `<div class="prog__ex" data-a="tech" data-ex="${it.ex}" data-name="${esc(it.name)}">
+            ${b.type === 'single' && k === 0 ? `<span style="color:${b.color || 'var(--t1)'}">${esc(b.n)} ${esc(it.name)}:</span>` : `<span>${esc(it.name)}:</span>`}
+            <span class="tlink">${esc(rangeTxt(it.range))}${it.perSide ? ' · на сторону' : ''}${it.note ? ' · ' + esc(it.note) : ''}</span>
+            <span class="tlink">${ic('info')}</span></div>
+          <ul class="prog__lines">${it.lines.map((l, i) => `<li>${esc(l)}${i === 0 && it.warm ? ' <span class="pill acc" style="font-style:normal">подвод</span>' : ''}</li>`).join('')}</ul>`).join('')}
       </div>`).join('')}
-      ${p.after ? `<div class="prog__b"><div class="prog__bh" style="font-style:italic">${esc(p.after)}</div><button class="btn sm" style="margin-top:6px" data-a="sub" data-tab="fit" data-sub="run">${ic('run')}Беговая схема</button></div>` : ''}
     </section>`).join('')}
+    <section class="prog">
+      <div class="day">Каждый день</div>
+      <h3>Дома</h3>
+      ${HOME_DAILY.map((h) => `<div class="prog__b"><div class="prog__ex" data-a="tech" data-ex="${h.ex}" data-name="${esc(h.name)}"><span>${esc(h.name)}: ${h.target} ${esc(h.unit)}</span><span class="tlink">${ic('info')}</span></div>
+        <div class="muted small" style="margin-top:4px">${esc(h.note)}</div></div>`).join('')}
+    </section>
   </div>`;
 }
 
@@ -538,9 +546,48 @@ function recordsView() {
 }
 
 // ================= ДОМА =================
+function dailyRec(date) { return get('daily', 'd_' + date) || { id: 'd_' + date, date }; }
+function dailyCard() {
+  const t = today(), d = dow(t), rec = dailyRec(t);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(t, i - 6));
+  const doneDay = (iso) => {
+    const r = get('daily', 'd_' + iso); if (!r) return 0;
+    const need = HOME_DAILY.filter((h) => !h.skipDays.includes(dow(iso)));
+    const ok = need.filter((h) => (h.id === 'pushups' ? r.pushups > 0 : r[h.id])).length;
+    return ok === need.length ? 2 : ok ? 1 : 0;
+  };
+  const best = Math.max(0, ...live('daily').map((r) => r.pushups || 0));
+  return `<section class="hero" style="padding:16px 18px">
+    <div class="kicker">Каждый день</div>
+    <div class="row" style="gap:6px;margin:10px 0 4px">${days.map((iso) => { const v = doneDay(iso); return `<div style="flex:1;text-align:center"><div class="dim small">${RU_DOW_S[dow(iso)]}</div>
+      <div style="height:8px;border-radius:6px;margin-top:4px;background:${v === 2 ? 'var(--acc)' : v === 1 ? 'rgba(215,255,58,.35)' : 'var(--s3)'}"></div></div>`; }).join('')}</div>
+    ${HOME_DAILY.map((h) => {
+      const skip = h.skipDays.includes(d);
+      const val = h.id === 'pushups' ? rec.pushups : rec[h.id];
+      return `<div class="card" style="margin-top:10px;padding:12px">
+        <div class="row between"><div class="grow"><b>${esc(h.name)}</b> <span class="muted small">${h.target} ${esc(h.unit)}</span></div>
+          <button class="iconbtn" data-a="tech" data-ex="${h.ex}" data-name="${esc(h.name)}">${ic('info')}</button></div>
+        <div class="muted small" style="margin-top:2px">${esc(h.note)}</div>
+        <div class="row" style="margin-top:10px;gap:8px">
+          ${skip && !val ? `<span class="pill info">${ic('leaf')}Сегодня пропускаем — грудь в зале</span>` :
+          h.id === 'pushups'
+            ? `<input class="input num" inputmode="numeric" id="puIn" value="${val ?? ''}" placeholder="${h.target}" style="width:90px;text-align:center"><button class="btn ${val ? '' : 'pri'}" data-a="dailyPush">${ic('check')}${val ? 'Обновить' : 'Сделал'}</button>${best ? `<span class="muted small">рекорд ${best}</span>` : ''}`
+            : `<button class="btn ${val ? 'pri' : ''}" data-a="dailyToggle" data-k="${h.id}">${ic('check')}${val ? 'Сделано' : 'Отметить'}</button>`}
+        </div></div>`; }).join('')}
+  </section>`;
+}
+on('dailyPush', () => {
+  const v = parseInt(($('#puIn').value || '35').trim(), 10);
+  if (!v) return;
+  put('daily', { ...dailyRec(today()), pushups: v }, 'daily'); render(); toast('Отжимания записаны');
+});
+on('dailyToggle', (el) => { const r = dailyRec(today()); put('daily', { ...r, [el.dataset.k]: !r[el.dataset.k] }, 'daily'); render(); });
+
 function homeView() {
   const list = live('homePrograms');
   return `<div class="page">
+    ${dailyCard()}
+    <div class="sec"><h2>Домашние программы</h2></div>
     ${list.length ? `<div class="grid">${list.map((h) => `<div class="card">
         <div class="row between"><div><b style="font-size:17px">${esc(h.title)}</b><div class="muted small">${h.blocks.reduce((a, b) => a + b.items.length, 0)} упражнений</div></div>
         <div class="row" style="gap:4px"><button class="iconbtn" data-a="editHome" data-id="${h.id}">${ic('edit')}</button><button class="btn sm pri" data-a="startHome" data-id="${h.id}">${ic('play')}Начать</button></div></div>

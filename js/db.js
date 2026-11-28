@@ -2,7 +2,7 @@
 // Коллекции — массивы записей {id, updatedAt, deleted?}; это позволяет сливать данные между устройствами.
 
 const DB_NAME = 'sila4';
-const COLLECTIONS = ['weights', 'sessions', 'runs', 'foods', 'meals', 'diary', 'plan', 'pantry', 'shopping', 'feedback', 'homePrograms', 'chat'];
+const COLLECTIONS = ['weights', 'sessions', 'runs', 'foods', 'meals', 'diary', 'plan', 'pantry', 'shopping', 'feedback', 'homePrograms', 'chat', 'daily'];
 const OBJECTS = ['profile', 'prefs'];
 
 export const DEFAULT_PROFILE = {
