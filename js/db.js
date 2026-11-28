@@ -10,7 +10,7 @@ export const DEFAULT_PROFILE = {
   activity: 1.4, city: 'karaganda', rate: 0.35, proteinPerKg: 2.0, fatPerKg: 0.8, updatedAt: 0,
 };
 export const DEFAULT_PREFS = {
-  excluded: [], allergies: [], budgetDay: { KZT: 5000, EUR: 15 }, maxPrep: 30, updatedAt: 0,
+  excluded: [], allergies: [], budgetDay: { KZT: null, EUR: 15 }, budgetMax: { EUR: 23 }, maxPrep: null, updatedAt: 0,
 };
 
 let idb = null;

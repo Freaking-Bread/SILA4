@@ -12,7 +12,10 @@ export const SLOTS = [
 ];
 export const slotName = (id) => SLOTS.find((s) => s.id === id)?.name || 'Перекус';
 
-export const cur = () => (state.profile.city === 'rome' ? 'EUR' : 'KZT');
+export const city = () => (state.profile.city === 'rome' ? 'rome' : 'karaganda');
+export const CITIES = { rome: { name: 'Рим', cur: 'EUR' }, karaganda: { name: 'Караганда', cur: 'KZT' } };
+export const cur = () => CITIES[city()].cur;
+const inCity = (r) => !r.city || r.city === city();
 export const curSign = (c = cur()) => (c === 'EUR' ? '€' : '₸');
 export const money = (v, c = cur()) => v == null || isNaN(v) ? '—' : c === 'EUR' ? v.toFixed(2) + ' €' : Math.round(v).toLocaleString('ru-RU') + ' ₸';
 export const r0 = (x) => Math.round(x || 0);
@@ -72,7 +75,10 @@ export function mealNutr(meal, servings = 1) {
 
 // ---------- дневник ----------
 export const dayEntries = (date) => live('diary').filter((e) => e.date === date).sort((a, b) => (a.t || 0) - (b.t || 0));
-export const dayTotals = (date) => sum(dayEntries(date));
+export const dayTotals = (date) => {
+  // стоимость считаем только в валюте текущего города
+  return sum(dayEntries(date).map((e) => ({ ...e, cost: e.cur && e.cur !== cur() ? 0 : e.cost })));
+};
 
 export function entryFromFood(foodId, g, extra = {}) {
   const f = food(foodId);
@@ -171,8 +177,15 @@ export function targets() {
 
 export function remaining(date = today()) {
   const t = targets(), d = dayTotals(date);
-  const budget = state.prefs.budgetDay?.[cur()] ?? null;
-  return { kcal: t.kcal - d.kcal, p: t.p - d.p, f: t.f - d.f, c: t.c - d.c, budget: budget == null ? null : budget - d.cost, t, d };
+  const { soft, hard } = budget();
+  return { kcal: t.kcal - d.kcal, p: t.p - d.p, f: t.f - d.f, c: t.c - d.c, budget: soft == null ? null : soft - d.cost, budgetHard: hard == null ? null : hard - d.cost, t, d };
+}
+// Бюджет на день: мягкая цель и предел для исключительных случаев
+export function budget() {
+  const c = cur();
+  const soft = state.prefs.budgetDay?.[c];
+  const hard = state.prefs.budgetMax?.[c];
+  return { soft: soft == null || soft === '' ? null : +soft, hard: hard == null || hard === '' ? null : +hard };
 }
 
 // ---------- обучение на предпочтениях ----------
@@ -205,28 +218,64 @@ function prefOf(cand) {
   return Math.tanh(s / 4);
 }
 
-// ---------- исключения ----------
+// ---------- предпочтения по продуктам ----------
+// prefs.foods[id] = { s: 'eat'|'avoid'|'unknown', rare, dish (только в составе блюд), cities: ['rome'] }
+export const foodPref = (id) => state.prefs.foods?.[id] || {};
+export function foodBadge(id) {
+  const fp = foodPref(id);
+  if (fp.s === 'avoid') return 'не ем';
+  if (fp.s === 'unknown') return 'не пробовал';
+  if (fp.cities && !fp.cities.includes(city())) return 'не здесь';
+  if (fp.rare) return 'редко';
+  if (fp.dish) return 'в блюдах';
+  return '';
+}
 function norm(s) { return (s || '').toLowerCase().replace(/ё/g, 'е'); }
-export function isExcluded(cand) {
+function strictHit(ids, names) {
   const bad = [...(state.prefs.excluded || []), ...(state.prefs.allergies || [])].map(norm).filter(Boolean);
-  if (!bad.length) return false;
-  const ids = cand.ingredients ? cand.ingredients.map((i) => i.foodId) : [cand.id];
-  const names = cand.ingredients ? cand.ingredients.map((i) => norm(food(i.foodId)?.name)) : [norm(cand.name)];
-  names.push(norm(cand.name));
   return bad.some((b) => ids.includes(b) || names.some((n) => n.includes(b)));
+}
+const equipmentHere = () => state.prefs.regions?.[city()]?.equipment || null;
+// Можно ли предлагать кандидата (блюдо или продукт) в текущем городе
+export function isExcluded(cand) {
+  const ids = cand.ingredients ? cand.ingredients.map((i) => i.foodId) : [cand.id];
+  const names = (cand.ingredients ? cand.ingredients.map((i) => norm(food(i.foodId)?.name)) : []).concat(norm(cand.name));
+  if (strictHit(ids, names)) return true;
+  if (cand.ingredients) {
+    const m = cand.meal || cand;
+    if (m.cities && !m.cities.includes(city())) return true;
+    const eq = equipmentHere();
+    if (eq && m.equipment?.some((e) => !eq.includes(e))) return true;
+    return cand.ingredients.some((i) => {
+      const fp = foodPref(i.foodId);
+      return fp.s === 'avoid' || fp.s === 'unknown' || (fp.cities && !fp.cities.includes(city()));
+    });
+  }
+  const fp = foodPref(cand.id);
+  return fp.s === 'avoid' || fp.s === 'unknown' || fp.rare || fp.dish || (fp.cities && !fp.cities.includes(city()));
+}
+
+// Веса из порядка приоритетов пользователя (вкус → цена → белок → разнообразие → простота → калории → польза)
+const RANK_W = [1.6, 1.25, 1.0, 0.85, 0.6, 0.5, 0.35];
+function weights() {
+  const order = state.prefs.ranking || ['protein', 'calories', 'taste', 'price', 'variety', 'ease', 'health'];
+  const w = {};
+  order.forEach((k, i) => (w[k] = RANK_W[i] ?? 0.3));
+  for (const k of ['taste', 'price', 'protein', 'variety', 'ease', 'calories', 'health']) if (w[k] == null) w[k] = 0.3;
+  return w;
 }
 
 // ---------- кандидаты ----------
 function c0Scales(f) { return ['банка', 'пачка', 'порция', 'стакан', 'лист'].includes(f.unit) ? [0.5, 1, 1.5] : f.unitG <= 60 ? [1, 2, 3, 4] : [0.5, 1, 1.5, 2]; }
 function pantryMap() {
   const m = new Map();
-  for (const p of live('pantry')) m.set(p.foodId, p.g == null ? Infinity : p.g);
+  for (const p of live('pantry').filter(inCity)) m.set(p.foodId, p.g == null ? Infinity : p.g);
   return m;
 }
 export function candidates({ includeFoods = true } = {}) {
   const out = [];
   for (const meal of live('meals')) {
-    out.push({ kind: 'meal', id: meal.id, key: 'meal:' + meal.id, name: meal.name, meal, ingredients: meal.ingredients, time: meal.time || 15, slots: meal.slots || [], scales: [0.75, 1, 1.25, 1.5, 2] });
+    out.push({ kind: 'meal', id: meal.id, key: 'meal:' + meal.id, name: meal.name, meal, ingredients: meal.ingredients, time: meal.time || 15, slots: meal.slots || [], scales: [0.75, 1, 1.25, 1.5] });
   }
   if (includeFoods) {
     for (const f of allFoods()) {
@@ -255,25 +304,31 @@ export function unitLabel(f, g) {
 }
 export const fmtNum = (x) => (Math.round(x * 100) / 100).toString().replace('.', ',');
 
-function recentlyEaten(key, date) {
+// Разнообразие: одно и то же два дня подряд — сильный штраф (иногда повтор допустим)
+function recentlyEaten(c, date) {
   let pen = 0;
   for (const e of live('diary')) {
-    if (!e.ref || e.ref.type + ':' + e.ref.id !== key) continue;
+    if (!e.ref || e.ref.type + ':' + e.ref.id !== c.key) continue;
     const days = (new Date(date) - new Date(e.date)) / 864e5;
-    if (days >= 0 && days < 1) pen = Math.max(pen, 0.7);
-    else if (days >= 1 && days < 3) pen = Math.max(pen, 0.3);
+    if (days >= 0 && days < 1) pen = Math.max(pen, 0.9);
+    else if (days >= 1 && days < 2) pen = Math.max(pen, 1.3);
+    else if (days >= 2 && days < 4) pen = Math.max(pen, 0.3);
+  }
+  if (c.kind === 'meal') {
+    for (const d of [addDays(date, -1), addDays(date, 1)]) if (planFor(d).some((p) => p.mealId === c.id)) pen = Math.max(pen, 1.3);
   }
   return pen;
 }
 
-// Главная функция рекомендаций. rem — оставшиеся {kcal,p,f,c,budget}.
+// Главная функция рекомендаций. rem — оставшиеся {kcal,p,f,c,budget,budgetHard}.
 export function recommend({ date = today(), slot = null, rem = null, n = 6, exclude = [], includeFoods = true, quickOnly = false } = {}) {
   rem = rem || remaining(date);
+  const W = weights();
   // одна рекомендация — это один приём пищи, а не весь остаток дня
   const tg = rem.t || targets();
   const R = { kcal: Math.min(Math.max(rem.kcal, 0), Math.max(450, tg.kcal * 0.4)), p: Math.min(Math.max(rem.p, 0), Math.max(35, tg.p * 0.4)), f: Math.max(rem.f, 0) };
   const pantry = pantryMap();
-  const maxPrep = state.prefs.maxPrep || 30;
+  const maxPrep = state.prefs.maxPrep || null;
   const c0 = cur();
   const scored = [];
   for (const c of candidates({ includeFoods })) {
@@ -283,43 +338,44 @@ export function recommend({ date = today(), slot = null, rem = null, n = 6, excl
     for (const s of c.scales) {
       const x = candNutr(c, s);
       if (x.kcal <= 0) continue;
-      let fit = 0;
-      fit += Math.min(x.p, R.p) / Math.max(R.p, 25) * 2.2;
-      if (x.kcal > R.kcal * 1.05 + 40) fit -= (x.kcal - R.kcal) / 180 * 1.6;
-      else fit += Math.min(1, x.kcal / Math.max(R.kcal, 200)) * 0.6;
-      if (x.f > R.f + 8) fit -= (x.f - R.f) / 15;
-      fit += Math.min(1, (x.p * 4) / x.kcal) * 0.9; // белковая плотность
-      if (c.kind === 'food' && x.g > 250) fit -= (x.g - 250) / 200 * 0.6; // нереально большие порции — штраф
-      if (c.kind === 'meal' && s > 1.5) fit -= (s - 1.5) * 0.6;
+      const pFit = Math.min(x.p, R.p) / Math.max(R.p, 25) * 1.6 + Math.min(1, (x.p * 4) / x.kcal) * 0.6;
+      let kFit = x.kcal > R.kcal * 1.05 + 40 ? -(x.kcal - R.kcal) / 180 * 1.6 : Math.min(1, x.kcal / Math.max(R.kcal, 200)) * 0.6;
+      if (x.f > R.f + 8) kFit -= (x.f - R.f) / 15;
+      if (c.kind === 'food' && x.g > 250) kFit -= (x.g - 250) / 200 * 0.6; // нереально большие порции
+      if (c.kind === 'meal' && s > 1.5) kFit -= (s - 1.5) * 0.6;
+      const fit = pFit * W.protein + kFit * Math.max(W.calories, 0.8);
       if (!best || fit > best.fit) best = { s, x, fit };
     }
     if (!best) continue;
     const reasons = [];
-    const pref = prefOf(c);
-    let score = best.fit + pref * 1.3;
-    if (pref > 0.25) reasons.push('тебе нравится');
-    // слот
+    // вкус: обучение на выборе + отмеченные любимые блюда
+    let taste = prefOf(c);
+    if (c.meal?.status === 'liked') { taste += 0.5; reasons.push('любимое'); }
+    else if (c.meal?.status === 'suggested') taste -= 0.15;
+    else if (taste > 0.25) reasons.push('тебе нравится');
+    let score = best.fit + taste * W.taste;
     if (slot && c.slots.includes(slot)) score += 0.35;
-    // время приготовления
-    if (c.time > maxPrep) score -= 0.6; else if (c.time <= 10) { score += 0.15; reasons.push(c.time <= 3 ? 'без готовки' : `${c.time} мин`); }
+    // простота
+    if (maxPrep && c.time > maxPrep) score -= 0.6 * W.ease;
+    else if (c.time <= 10) { score += 0.25 * W.ease; reasons.push(c.time <= 3 ? 'без готовки' : `${c.time} мин`); }
     // кладовая
     if (c.ingredients) {
       const have = c.ingredients.filter((i) => (pantry.get(i.foodId) || 0) >= i.g * best.s).length / c.ingredients.length;
-      score += have * 0.7;
+      score += have * 0.6;
       if (have === 1) reasons.push('всё есть дома'); else if (have >= 0.5) reasons.push('почти всё есть дома');
-    } else if (pantry.has(c.id)) { score += 0.5; reasons.push('есть дома'); }
+    } else if (pantry.has(c.id)) { score += 0.45; reasons.push('есть дома'); }
     // цена
     const cost = best.x.cost;
     if (cost != null && best.x.p > 3) {
       const perP = cost / best.x.p;
-      const cheapRef = c0 === 'EUR' ? 0.06 : 25; // цена грамма белка, которую считаем «нормальной»
-      score += Math.max(-0.4, Math.min(0.5, (cheapRef - perP) / cheapRef * 0.5));
+      const cheapRef = c0 === 'EUR' ? 0.06 : 25; // «нормальная» цена грамма белка
+      score += Math.max(-0.4, Math.min(0.5, (cheapRef - perP) / cheapRef * 0.5)) * W.price;
       if (perP < cheapRef * 0.7) reasons.push('дёшево за белок');
     }
-    if (rem.budget != null && cost != null && cost > rem.budget) score -= 0.5;
+    if (cost != null && rem.budgetHard != null && cost > rem.budgetHard) score -= 3; // выше предела — почти никогда
+    else if (cost != null && rem.budget != null && cost > rem.budget) score -= 0.5 * W.price;
     // разнообразие
-    const pen = recentlyEaten(c.key, date);
-    score -= pen;
+    score -= recentlyEaten(c, date) * W.variety;
     if (best.x.p >= 25) reasons.unshift(`+${r0(best.x.p)} г белка`);
     scored.push({ ...c, scale: best.s, n: best.x, score, reasons });
   }
@@ -352,7 +408,7 @@ export function combos({ date = today(), count = 3 } = {}) {
 const sub = (r, x) => ({ kcal: r.kcal - x.kcal, p: r.p - x.p, f: r.f - x.f, c: r.c - x.c, budget: r.budget == null || x.cost == null ? r.budget : r.budget - x.cost });
 
 // ---------- планировщик ----------
-export const planFor = (date) => live('plan').filter((p) => p.date === date);
+export const planFor = (date) => live('plan').filter((p) => p.date === date && inCity(p));
 export function planDay(date, { overwrite = false } = {}) {
   const t = targets();
   const usedWeek = new Map();
@@ -362,7 +418,8 @@ export function planDay(date, { overwrite = false } = {}) {
     const existing = planFor(date).find((p) => p.slot === slot.id);
     if (existing && !overwrite) continue;
     const rem = { kcal: t.kcal * slot.share, p: t.p * slot.share, f: t.f * slot.share, c: t.c * slot.share, budget: null };
-    const list = recommend({ date, slot: slot.id, rem, n: 8, includeFoods: false })
+    const usedToday = planFor(date).filter((p) => p.slot !== slot.id).map((p) => 'meal:' + p.mealId);
+    const list = recommend({ date, slot: slot.id, rem, n: 8, includeFoods: false, exclude: usedToday })
       .filter((c) => !c.slots.length || c.slots.includes(slot.id))
       .map((c) => ({ ...c, score: c.score - (usedWeek.get(c.id) || 0) * 0.45 }))
       .sort((a, b) => b.score - a.score);
@@ -370,7 +427,7 @@ export function planDay(date, { overwrite = false } = {}) {
     if (!pick) continue;
     usedWeek.set(pick.id, (usedWeek.get(pick.id) || 0) + 1);
     if (existing) created.push(put('plan', { ...existing, mealId: pick.id, servings: pick.scale }, 'plan'));
-    else created.push(put('plan', { id: date + ':' + slot.id, date, slot: slot.id, mealId: pick.id, servings: pick.scale }, 'plan'));
+    else created.push(put('plan', { id: city() + ':' + date + ':' + slot.id, city: city(), date, slot: slot.id, mealId: pick.id, servings: pick.scale }, 'plan'));
   }
   return created;
 }

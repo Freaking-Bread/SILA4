@@ -4,6 +4,7 @@ import {
   SLOTS, slotName, cur, curSign, money, r0, today, addDays, isoDate, allFoods, food, nutr, sum, mealNutr, dayEntries, dayTotals,
   entryFromFood, entryFromMeal, logEntry, guessSlot, recentEntries, targets, remaining, weightTrend, weightSeries,
   learn, recommend, combos, planFor, planDay, swapOptions, planTotals, shoppingFromPlan, cheapProtein, unitLabel, fmtNum, priceOf,
+  city, budget, foodBadge, foodPref, isExcluded,
 } from './nutrition.js';
 import { ask } from './assistant.js';
 import { aiEnabled, blobToBase64 } from './ai.js';
@@ -17,6 +18,9 @@ export const FOOD_SUBS = [
 ];
 
 let diaryDate = today();
+const here = (r) => !r.city || r.city === city();
+const badge = (id) => { const b = foodBadge(id); return b ? `<span class="pill ${b === 'не ем' ? 'down' : b === 'не пробовал' ? '' : 'warn'}">${b}</span>` : ''; };
+const badRank = (id) => { const s = foodPref(id).s; return s === 'avoid' ? 2 : s === 'unknown' ? 1 : 0; };
 const macroLine = (x) => `<span class="macros"><i class="P">Б</i> ${r0(x.p)} · <i class="F">Ж</i> ${r0(x.f)} · <i class="C">У</i> ${r0(x.c)}</span>`;
 
 export function renderFood() {
@@ -52,7 +56,8 @@ function diaryView() {
   const t = targets();
   const tot = dayTotals(d);
   const entries = dayEntries(d);
-  const budget = state.prefs.budgetDay?.[cur()];
+  const bd = budget();
+  const costCls = bd.hard != null && tot.cost > bd.hard ? 'var(--down)' : bd.soft != null && tot.cost > bd.soft ? 'var(--warn)' : '';
   const recents = recentEntries(14);
   const recs = d === today() ? recommend({ n: 3 }) : [];
   const wt = weightTrend();
@@ -64,7 +69,7 @@ function diaryView() {
         <div>${mbar('Белок', tot.p, t.p, 'var(--p)')}${mbar('Жиры', tot.f, t.f, 'var(--f)')}${mbar('Углеводы', tot.c, t.c, 'var(--c)')}</div></div>
       <div class="row between wrap" style="margin-top:14px;gap:8px">
         <span class="pill acc" style="background:rgba(255,159,67,.14);color:var(--food)">${t.mode === 'cut' ? 'Снижение веса' : 'Поддержание'} · ${r0(t.kcal)} ккал</span>
-        <span class="muted small num">${ic('flame')} ${r0(tot.kcal)} ккал · ${money(tot.cost)}${budget ? ' из ' + money(budget) : ''}</span>
+        <span class="muted small num">${ic('flame')} ${r0(tot.kcal)} ккал · <span style="color:${costCls}">${money(tot.cost)}</span>${bd.soft != null ? ' из ' + money(bd.soft) : ''}${bd.hard != null && tot.cost > bd.soft ? ' · предел ' + money(bd.hard) : ''}</span>
       </div>
     </section>
     ${t.needsProfile ? `<button class="card row" style="width:100%;text-align:left;margin-top:12px" data-a="settings" data-sec="profile"><span class="ind same">${ic('info')}</span><div class="grow"><b>Возраст и рост</b><div class="muted small">для точной нормы калорий</div></div>${ic('right')}</button>` : ''}
@@ -259,8 +264,8 @@ function drawAddResults(q) {
   }
   const items = addTab === 'meals'
     ? live('meals').filter((m) => !nq || normQ(m.name).includes(nq)).map((m) => ({ id: m.id, name: m.name, sub: `${r0(mealNutr(m).kcal)} ккал · Б ${r0(mealNutr(m).p)} · ${m.time || '?'} мин`, t: 'meal' }))
-    : allFoods().filter((f) => !nq || normQ(f.name).includes(nq) || (f.aliases || []).some((a) => normQ(a).startsWith(nq))).map((f) => ({ id: f.id, name: f.name, sub: `${f.kcal} ккал · Б ${f.p} на 100 г`, t: 'food' }));
-  box.innerHTML = items.length ? `<div class="list" style="margin-top:10px">${items.slice(0, 60).map((x) => `<button class="li" data-a="addPick" data-t="${x.t}" data-id="${x.id}"><div class="li__main"><div class="li__t">${esc(x.name)}</div><div class="li__s">${esc(x.sub)}</div></div>${ic('plus')}</button>`).join('')}</div>`
+    : allFoods().filter((f) => !nq || normQ(f.name).includes(nq) || (f.aliases || []).some((a) => normQ(a).startsWith(nq))).sort((a, b) => badRank(a.id) - badRank(b.id)).map((f) => ({ id: f.id, name: f.name, sub: `${f.kcal} ккал · Б ${f.p} на 100 г`, t: 'food', badge: badge(f.id) }));
+  box.innerHTML = items.length ? `<div class="list" style="margin-top:10px">${items.slice(0, 60).map((x) => `<button class="li" data-a="addPick" data-t="${x.t}" data-id="${x.id}"><div class="li__main"><div class="li__t">${esc(x.name)} ${x.badge || ''}</div><div class="li__s">${esc(x.sub)}</div></div>${ic('plus')}</button>`).join('')}</div>`
     : `<div class="empty small">Ничего не нашлось${addTab === 'foods' ? ' — добавь продукт во вкладке «Продукты»' : ''}</div>`;
 }
 on('addPick', (el) => {
@@ -443,7 +448,8 @@ export async function hydratePhotos(root = document) {
   }
 }
 function mealsView() {
-  const all = live('meals').sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+  const rank = (m) => (isExcluded({ kind: 'meal', meal: m, ingredients: m.ingredients, name: m.name }) ? 3 : m.status === 'liked' ? 0 : m.status === 'suggested' ? 2 : 1);
+  const all = live('meals').sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'ru'));
   const list = mealFilter === 'all' ? all : all.filter((m) => (m.slots || []).includes(mealFilter));
   return `<div class="page">
     <div class="row wrap" style="gap:6px;margin-bottom:12px">${[['all', 'Все'], ...SLOTS.map((s) => [s.id, s.name])].map(([k, l]) => `<button class="chip ${mealFilter === k ? 'on' : ''}" data-a="mealFilter" data-f="${k}">${l}</button>`).join('')}</div>
@@ -453,11 +459,17 @@ function mealsView() {
     </div>
   </div>`;
 }
+function mealTag(m) {
+  if (isExcluded({ kind: 'meal', meal: m, ingredients: m.ingredients, name: m.name })) return '<span class="pill">не здесь</span>';
+  if (m.status === 'liked') return '<span class="pill" style="background:rgba(255,159,67,.14);color:var(--food)">любимое</span>';
+  if (m.status === 'suggested') return '<span class="pill">предложено</span>';
+  return '';
+}
 function mealCard(m) {
   const n = mealNutr(m);
   return `<button class="meal" data-a="openMeal" data-id="${m.id}">
     <div class="meal__img" style="${m.photo ? '' : monoCover(m.name)}">${m.photo ? `<img data-photo="${m.photo}" alt="" hidden>` : ''}${m.photo ? '' : `<span class="mono">${esc(m.name[0] || '?')}</span>`}<span class="time">${ic('clock')}${m.time || '?'} мин</span></div>
-    <div class="meal__b"><div class="meal__t">${esc(m.name)}</div><div class="meal__k">${r0(n.kcal)} ккал · Б ${r0(n.p)}${n.costKnown ? ' · ' + money(n.cost) : ''}</div></div>
+    <div class="meal__b"><div class="meal__t">${esc(m.name)}</div>${mealTag(m) ? `<div style="margin-top:4px">${mealTag(m)}</div>` : ''}<div class="meal__k">${r0(n.kcal)} ккал · Б ${r0(n.p)}${n.costKnown ? ' · ' + money(n.cost) : ''}</div></div>
   </button>`;
 }
 on('mealFilter', (el) => { mealFilter = el.dataset.f; render(); });
@@ -601,7 +613,7 @@ on('planSet', (el) => {
   const ex = planFor(date).find((x) => x.slot === slot);
   if (ex?.mealId && ex.mealId !== meal) learn('meal:' + ex.mealId, 'reject');
   learn('meal:' + meal, 'plan');
-  put('plan', { id: ex?.id || date + ':' + slot, date, slot, mealId: meal, servings: +scale || 1 }, 'plan');
+  put('plan', { id: ex?.id || city() + ':' + date + ':' + slot, city: city(), date, slot, mealId: meal, servings: +scale || 1 }, 'plan');
   closeSheet(); render();
 });
 on('planRm', (el) => { del('plan', el.dataset.id); closeSheet(); render(); });
@@ -614,8 +626,8 @@ on('planLog', (el) => {
 // ================= ДОМА И ПОКУПКИ =================
 let shopFrom = null;
 function pantryView() {
-  const pantry = live('pantry').map((p) => ({ ...p, f: food(p.foodId) })).filter((p) => p.f).sort((a, b) => a.f.name.localeCompare(b.f.name, 'ru'));
-  const shop = live('shopping').sort((a, b) => (a.done - b.done) || a.name.localeCompare(b.name, 'ru'));
+  const pantry = live('pantry').filter(here).map((p) => ({ ...p, f: food(p.foodId) })).filter((p) => p.f).sort((a, b) => a.f.name.localeCompare(b.f.name, 'ru'));
+  const shop = live('shopping').filter(here).sort((a, b) => (a.done - b.done) || a.name.localeCompare(b.name, 'ru'));
   const total = shop.filter((s) => !s.done).reduce((t, s) => t + (s.cost || 0), 0);
   return `<div class="page">
     <div class="sec" style="margin-top:4px"><h2>Дома есть</h2><button class="btn sm food" data-a="pantryAdd">${ic('plus')}Продукт</button></div>
@@ -650,7 +662,7 @@ function foodPicker(title, onPick) {
   });
 }
 on('pantryAdd', () => foodPicker('Что есть дома', (id) => {
-  if (!live('pantry').some((p) => p.foodId === id)) put('pantry', { id: 'pn_' + id, foodId: id, g: null }, 'pantry');
+  if (!live('pantry').filter(here).some((p) => p.foodId === id)) put('pantry', { id: 'pn_' + city() + '_' + id, city: city(), foodId: id, g: null }, 'pantry');
   toast(food(id).name + ' — дома'); render();
 }));
 on('pantryDel', (el) => { del('pantry', el.dataset.id); render(); });
@@ -663,23 +675,23 @@ on('shopGen', () => {
   const from = shopFrom && shopFrom >= today() ? shopFrom : today();
   const list = shoppingFromPlan(from, 7);
   if (!list.length) { toast(live('plan').length ? 'Всё нужное уже есть дома' : 'Сначала заполни план'); return; }
-  for (const s of live('shopping')) if (s.auto && !s.done) del('shopping', s.id);
-  for (const it of list) put('shopping', { id: uid(), foodId: it.foodId, name: it.name, g: it.g, cost: it.cost, done: false, auto: true }, 'shopping');
+  for (const s of live('shopping').filter(here)) if (s.auto && !s.done) del('shopping', s.id);
+  for (const it of list) put('shopping', { id: uid(), city: city(), foodId: it.foodId, name: it.name, g: it.g, cost: it.cost, done: false, auto: true }, 'shopping');
   render(); toast(`В списке ${list.length} позиций`);
 });
 on('shopAdd', () => foodPicker('Добавить в покупки', (id) => {
   const f = food(id);
-  put('shopping', { id: uid(), foodId: id, name: f.name, g: f.unitG, cost: priceOf(f) == null ? null : priceOf(f) * f.unitG / 1000, done: false }, 'shopping');
+  put('shopping', { id: uid(), city: city(), foodId: id, name: f.name, g: f.unitG, cost: priceOf(f) == null ? null : priceOf(f) * f.unitG / 1000, done: false }, 'shopping');
   closeSheet(); render();
 }));
 on('shopToggle', (el, ev) => { if (ev.target.closest('[data-a="shopDel"]')) return; const s = get('shopping', el.dataset.id); put('shopping', { ...s, done: !s.done }, 'shopping'); render(); });
 on('shopDel', (el) => { del('shopping', el.dataset.id); render(); });
-on('shopClear', () => { for (const s of live('shopping')) del('shopping', s.id); render(); });
+on('shopClear', () => { for (const s of live('shopping').filter(here)) del('shopping', s.id); render(); });
 on('shopToPantry', () => {
-  for (const s of live('shopping').filter((x) => x.done)) {
+  for (const s of live('shopping').filter((x) => x.done && here(x))) {
     if (s.foodId) {
-      const ex = live('pantry').find((p) => p.foodId === s.foodId);
-      put('pantry', { id: ex?.id || 'pn_' + s.foodId, foodId: s.foodId, g: ex?.g != null && s.g ? ex.g + s.g : (s.g || null) }, 'pantry');
+      const ex = live('pantry').filter(here).find((p) => p.foodId === s.foodId);
+      put('pantry', { id: ex?.id || 'pn_' + city() + '_' + s.foodId, city: city(), foodId: s.foodId, g: ex?.g != null && s.g ? ex.g + s.g : (s.g || null) }, 'pantry');
     }
     del('shopping', s.id);
   }
@@ -695,8 +707,8 @@ function foodsView() {
     body = `<div class="list">${cheapProtein(20).map((x) => `<button class="li" data-a="editFood" data-id="${x.f.id}"><div class="li__main"><div class="li__t">${esc(x.f.name)}</div><div class="li__s">Б ${x.f.p} г на 100 г · ${money(priceOf(x.f))}/кг</div></div><div class="li__r"><b>${money(x.perP * 100)}</b><div class="dim small">за 100 г белка</div></div></button>`).join('')}</div>`;
   } else {
     const q = normQ(foodsQ);
-    const list = allFoods().filter((f) => !q || normQ(f.name).includes(q) || (f.aliases || []).some((a) => normQ(a).startsWith(q))).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
-    body = `<div class="list">${list.map((f) => `<button class="li" data-a="editFood" data-id="${f.id}"><div class="li__main"><div class="li__t">${esc(f.name)} ${f.base ? '' : '<span class="pill">своё</span>'}</div><div class="li__s">${f.kcal} ккал · Б ${f.p} · Ж ${f.f} · У ${f.c} · порция ${esc(f.unit)} ${f.unitG} г</div></div><div class="li__r small muted">${priceOf(f, c) != null ? money(priceOf(f, c)) + '/кг' : '—'}</div></button>`).join('')}</div>`;
+    const list = allFoods().filter((f) => !q || normQ(f.name).includes(q) || (f.aliases || []).some((a) => normQ(a).startsWith(q))).sort((a, b) => badRank(a.id) - badRank(b.id) || a.name.localeCompare(b.name, 'ru'));
+    body = `<div class="list">${list.map((f) => `<button class="li" data-a="editFood" data-id="${f.id}"><div class="li__main"><div class="li__t">${esc(f.name)} ${f.base ? '' : '<span class="pill">своё</span>'} ${badge(f.id)}</div><div class="li__s">${f.kcal} ккал · Б ${f.p} · Ж ${f.f} · У ${f.c} · порция ${esc(f.unit)} ${f.unitG} г</div></div><div class="li__r small muted">${priceOf(f, c) != null ? money(priceOf(f, c)) + '/кг' : '—'}</div></button>`).join('')}</div>`;
   }
   return `<div class="page">
     <div class="row wrap" style="gap:8px;margin-bottom:10px">

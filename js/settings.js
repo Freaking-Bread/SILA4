@@ -23,7 +23,6 @@ export function settingsSheet(section) {
     <label class="field" style="margin-top:10px"><span>Активность</span><select class="input" data-p="activity">${ACT.map(([v, l]) => `<option value="${v}" ${+p.activity === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <div class="grid2" style="margin-top:10px">
       <label class="field"><span>Темп снижения</span><select class="input" data-p="rate">${[[0.25, '0,25 кг/нед — мягко'], [0.35, '0,35 кг/нед — оптимально'], [0.5, '0,5 кг/нед — быстрее']].map(([v, l]) => `<option value="${v}" ${+p.rate === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-      <label class="field"><span>Где я сейчас</span><select class="input" data-p="city"><option value="karaganda" ${p.city === 'karaganda' ? 'selected' : ''}>Караганда · ₸</option><option value="rome" ${p.city === 'rome' ? 'selected' : ''}>Рим · €</option></select></label>
     </div>
     <div class="card" style="margin-top:12px" id="tgtCard">${targetsCard(t)}</div>
 
@@ -33,6 +32,7 @@ export function settingsSheet(section) {
     <div class="grid2" style="margin-top:10px">
       <label class="field"><span>Бюджет в день, ₸</span><input class="input" inputmode="numeric" data-pb="KZT" value="${pr.budgetDay?.KZT ?? ''}"></label>
       <label class="field"><span>Бюджет в день, €</span><input class="input" inputmode="decimal" data-pb="EUR" value="${pr.budgetDay?.EUR ?? ''}"></label>
+      <label class="field"><span>Предел в день, €</span><input class="input" inputmode="decimal" data-pbm="EUR" value="${pr.budgetMax?.EUR ?? ''}"></label>
       <label class="field"><span>Готовить максимум, мин</span><input class="input" inputmode="numeric" data-pr="maxPrep" value="${pr.maxPrep ?? 30}"></label>
     </div>
 
@@ -91,6 +91,7 @@ function onField(ev) {
     setObj('prefs', { [k]: v });
   }
   if (el.dataset.pb) setObj('prefs', { budgetDay: { ...state.prefs.budgetDay, [el.dataset.pb]: num(el.value) } });
+  if (el.dataset.pbm) setObj('prefs', { budgetMax: { ...(state.prefs.budgetMax || {}), [el.dataset.pbm]: num(el.value) } });
   if (el.id === 'aiOn') local.set('ai_on', el.checked);
 }
 
