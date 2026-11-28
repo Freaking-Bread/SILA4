@@ -1,11 +1,11 @@
 // Service worker: офлайн-режим. Оболочка и картинки — из кэша (мгновенно), обновление — в фоне.
-const CACHE = 'sila4-v20';
+const CACHE = 'sila4-v21';
 const SHELL = [
  "./",
  "index.html",
  "manifest.webmanifest",
  "css/app.css",
- "icons/icon.svg",
+ "icons/favicon-64.png",
  "icons/icon-180.png",
  "icons/icon-192.png",
  "icons/icon-512.png",
