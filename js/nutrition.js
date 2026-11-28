@@ -66,12 +66,21 @@ export function sum(list) {
 // Пряности и «по вкусу» (без foodId) в КБЖУ не входят; опциональные — только если включены (opts).
 export const mealYield = (meal) => meal.yield || 1;
 export const countedIngs = (meal, opts = null) => (meal.ingredients || []).filter((i) => i.foodId && i.g && (!i.opt || opts?.includes(i.foodId)));
+// meal.kbju — точные КБЖУ на порцию (из его книги рецептов): тогда состав нужен только для цены и граммов.
+// У опционального ингредиента может быть своё i.kbju (на порцию), например пармезан +80 ккал.
 export function mealNutr(meal, servings = 1, opts = null) {
   const k = servings / mealYield(meal);
   const ings = countedIngs(meal, opts);
   const t = sum(ings.map((i) => nutr(i.foodId, i.g * k)));
   t.g = ings.reduce((s, i) => s + i.g * k, 0);
-  return t;
+  if (!meal.kbju) return t;
+  const kb = meal.kbju;
+  const out = { ...t, kcal: kb.kcal * servings, p: kb.p * servings, f: kb.f * servings, c: kb.c * servings };
+  for (const i of ings.filter((x) => x.opt)) {
+    const add = i.kbju ? { kcal: i.kbju.kcal * servings, p: i.kbju.p * servings, f: i.kbju.f * servings, c: i.kbju.c * servings } : nutr(i.foodId, i.g * k);
+    out.kcal += add.kcal; out.p += add.p; out.f += add.f; out.c += add.c;
+  }
+  return out;
 }
 
 // ---------- дневник ----------
@@ -294,7 +303,7 @@ function candNutr(c, s) {
 export function unitLabel(f, g) {
   if (!f) return r0(g) + ' г';
   const units = g / f.unitG;
-  if (['шт', 'ломтик', 'скуп', 'банка', 'лист', 'кусок', 'стакан', 'ложка'].includes(f.unit) && Math.abs(units - Math.round(units * 2) / 2) < 0.01) {
+  if (['шт', 'снэк', 'ломтик', 'скуп', 'банка', 'лист', 'кусок', 'стакан', 'ложка'].includes(f.unit) && Math.abs(units - Math.round(units * 2) / 2) < 0.01) {
     return `${fmtNum(units)} ${f.unit} · ${r0(g)} г`;
   }
   return r0(g) + ' г';
