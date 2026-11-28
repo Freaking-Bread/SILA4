@@ -5,7 +5,7 @@ import { ensureSeeds } from './nutrition.js';
 import { ui, setRender, go } from './nav.js';
 import { actions, closeSheet, sheetOpen, ic, $ } from './ui.js';
 import { renderFit, FIT_SUBS, onSetInput, onSessDateChange, onHistEx, resumeTimerTick } from './fit.js';
-import { renderFood, FOOD_SUBS, hydratePhotos, onChatGrams, onPantryInput, onFoodsQ } from './food.js';
+import { renderFood, FOOD_SUBS, hydratePhotos, onChatGrams, onPantryInput, onFoodsQ, onMealsQ } from './food.js';
 import { settingsSheet } from './settings.js';
 import { startAutoSync, onSync } from './sync.js';
 
@@ -53,6 +53,7 @@ document.addEventListener('input', (ev) => {
   if (t.matches('[data-chatg]')) return onChatGrams(t);
   if (t.matches('[data-pantry]')) return onPantryInput(t);
   if (t.id === 'foodsQ') return onFoodsQ(t);
+  if (t.id === 'mealsQ') return onMealsQ(t);
   if (t.id === 'chatIn') { t.style.height = 'auto'; t.style.height = Math.min(140, t.scrollHeight) + 'px'; }
 });
 document.addEventListener('change', (ev) => {

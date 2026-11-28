@@ -1,16 +1,11 @@
 // Питание: расчёт КБЖУ и стоимости, цели, тренд веса, офлайн-рекомендательный движок, планировщик, покупки.
 // Все цифры считаются детерминированно из справочника; оценки (фото/ИИ) помечаются флагом est.
 
-import { state, live, get, put, uid } from './db.js';
+import { state, live, get, put, del, uid } from './db.js';
 import { BASE_FOODS } from './foods.js';
 
-export const SLOTS = [
-  { id: 'breakfast', name: 'Завтрак', share: 0.25 },
-  { id: 'lunch', name: 'Обед', share: 0.35 },
-  { id: 'dinner', name: 'Ужин', share: 0.3 },
-  { id: 'snack', name: 'Перекус', share: 0.1 },
-];
-export const slotName = (id) => SLOTS.find((s) => s.id === id)?.name || 'Перекус';
+// Сколько раз в день он обычно ест (для плана): 1–2 больших приёма
+export const mealsPerDay = () => state.prefs.mealsPerDay || 2;
 
 export const city = () => (state.profile.city === 'rome' ? 'rome' : 'karaganda');
 export const CITIES = { rome: { name: 'Рим', cur: 'EUR' }, karaganda: { name: 'Караганда', cur: 'KZT' } };
@@ -67,9 +62,15 @@ export function sum(list) {
 }
 
 // ---------- блюда ----------
-export function mealNutr(meal, servings = 1) {
-  const t = sum((meal.ingredients || []).map((i) => nutr(i.foodId, i.g * servings)));
-  t.g = (meal.ingredients || []).reduce((s, i) => s + i.g * servings, 0);
+// Ингредиенты рецепта заданы на весь рецепт (meal.yield порций); servings — сколько порций.
+// Пряности и «по вкусу» (без foodId) в КБЖУ не входят; опциональные — только если включены (opts).
+export const mealYield = (meal) => meal.yield || 1;
+export const countedIngs = (meal, opts = null) => (meal.ingredients || []).filter((i) => i.foodId && i.g && (!i.opt || opts?.includes(i.foodId)));
+export function mealNutr(meal, servings = 1, opts = null) {
+  const k = servings / mealYield(meal);
+  const ings = countedIngs(meal, opts);
+  const t = sum(ings.map((i) => nutr(i.foodId, i.g * k)));
+  t.g = ings.reduce((s, i) => s + i.g * k, 0);
   return t;
 }
 
@@ -85,18 +86,14 @@ export function entryFromFood(foodId, g, extra = {}) {
   const n = nutr(foodId, g);
   return { name: f?.name || foodId, ref: { type: 'food', id: foodId }, g, ...n, cur: cur(), ...extra };
 }
-export function entryFromMeal(meal, servings = 1, extra = {}) {
-  const n = mealNutr(meal, servings);
-  return { name: meal.name, ref: { type: 'meal', id: meal.id }, servings, g: n.g, kcal: n.kcal, p: n.p, f: n.f, c: n.c, cost: n.costKnown ? n.cost : null, cur: cur(), ...extra };
+export function entryFromMeal(meal, servings = 1, extra = {}, opts = null) {
+  const n = mealNutr(meal, servings, opts);
+  return { name: meal.name, ref: { type: 'meal', id: meal.id }, servings, opts: opts?.length ? opts : undefined, g: n.g, kcal: n.kcal, p: n.p, f: n.f, c: n.c, cost: n.costKnown ? n.cost : null, cur: cur(), ...extra };
 }
-export function logEntry(date, slot, entry) {
-  const rec = put('diary', { id: uid(), date, slot, t: Date.now(), ...entry }, 'diary');
+export function logEntry(date, entry) {
+  const rec = put('diary', { id: uid(), date, t: Date.now(), ...entry }, 'diary');
   if (entry.ref) learn(entry.ref.type + ':' + entry.ref.id, 'log');
   return rec;
-}
-export function guessSlot(d = new Date()) {
-  const h = d.getHours();
-  return h < 11 ? 'breakfast' : h < 16 ? 'lunch' : h < 21 ? 'dinner' : 'snack';
 }
 
 // Быстрый повтор: последние уникальные записи (по блюду/продукту + порции)
@@ -211,7 +208,7 @@ export function prefScores() {
 function prefOf(cand) {
   const m = prefScores();
   let s = m.get(cand.key) || 0;
-  if (cand.ingredients) {
+  if (cand.ingredients?.length) {
     const ing = cand.ingredients.map((i) => m.get('food:' + i.foodId) || 0);
     s += avg(ing) * 0.5;
   }
@@ -275,12 +272,12 @@ function pantryMap() {
 export function candidates({ includeFoods = true } = {}) {
   const out = [];
   for (const meal of live('meals')) {
-    out.push({ kind: 'meal', id: meal.id, key: 'meal:' + meal.id, name: meal.name, meal, ingredients: meal.ingredients, time: meal.time || 15, slots: meal.slots || [], scales: [0.75, 1, 1.25, 1.5] });
+    out.push({ kind: 'meal', id: meal.id, key: 'meal:' + meal.id, name: meal.name, meal, ingredients: countedIngs(meal), time: meal.time || 15, scales: [0.75, 1, 1.25, 1.5] });
   }
   if (includeFoods) {
     for (const f of allFoods()) {
       if (!f.tags?.includes('без готовки') || f.tags.includes('напиток') || f.tags.includes('соус')) continue;
-      out.push({ kind: 'food', id: f.id, key: 'food:' + f.id, name: f.name, food: f, time: 1, slots: [], scales: c0Scales(f) });
+      out.push({ kind: 'food', id: f.id, key: 'food:' + f.id, name: f.name, food: f, time: 1, scales: c0Scales(f) });
     }
   }
   return out.filter((c) => !isExcluded(c));
@@ -321,7 +318,7 @@ function recentlyEaten(c, date) {
 }
 
 // Главная функция рекомендаций. rem — оставшиеся {kcal,p,f,c,budget,budgetHard}.
-export function recommend({ date = today(), slot = null, rem = null, n = 6, exclude = [], includeFoods = true, quickOnly = false } = {}) {
+export function recommend({ date = today(), rem = null, n = 6, exclude = [], includeFoods = true, quickOnly = false } = {}) {
   rem = rem || remaining(date);
   const W = weights();
   // одна рекомендация — это один приём пищи, а не весь остаток дня
@@ -354,13 +351,13 @@ export function recommend({ date = today(), slot = null, rem = null, n = 6, excl
     else if (c.meal?.status === 'suggested') taste -= 0.15;
     else if (taste > 0.25) reasons.push('тебе нравится');
     let score = best.fit + taste * W.taste;
-    if (slot && c.slots.includes(slot)) score += 0.35;
     // простота
     if (maxPrep && c.time > maxPrep) score -= 0.6 * W.ease;
     else if (c.time <= 10) { score += 0.25 * W.ease; reasons.push(c.time <= 3 ? 'без готовки' : `${c.time} мин`); }
     // кладовая
     if (c.ingredients) {
-      const have = c.ingredients.filter((i) => (pantry.get(i.foodId) || 0) >= i.g * best.s).length / c.ingredients.length;
+      const ky = best.s / mealYield(c.meal);
+      const have = c.ingredients.length ? c.ingredients.filter((i) => (pantry.get(i.foodId) || 0) >= i.g * ky).length / c.ingredients.length : 0;
       score += have * 0.6;
       if (have === 1) reasons.push('всё есть дома'); else if (have >= 0.5) reasons.push('почти всё есть дома');
     } else if (pantry.has(c.id)) { score += 0.45; reasons.push('есть дома'); }
@@ -408,34 +405,36 @@ export function combos({ date = today(), count = 3 } = {}) {
 const sub = (r, x) => ({ kcal: r.kcal - x.kcal, p: r.p - x.p, f: r.f - x.f, c: r.c - x.c, budget: r.budget == null || x.cost == null ? r.budget : r.budget - x.cost });
 
 // ---------- планировщик ----------
-export const planFor = (date) => live('plan').filter((p) => p.date === date && inCity(p));
+export const planFor = (date) => live('plan').filter((p) => p.date === date && inCity(p)).sort((a, b) => (a.t || 0) - (b.t || 0) || a.id.localeCompare(b.id));
+// План дня — просто список блюд (обычно 1–2 больших приёма). Заполняем до mealsPerDay.
 export function planDay(date, { overwrite = false } = {}) {
   const t = targets();
+  const n = mealsPerDay();
+  if (overwrite) for (const p of planFor(date)) del('plan', p.id);
   const usedWeek = new Map();
   for (let i = -6; i <= 6; i++) for (const p of planFor(addDays(date, i))) usedWeek.set(p.mealId, (usedWeek.get(p.mealId) || 0) + 1);
   const created = [];
-  for (const slot of SLOTS) {
-    const existing = planFor(date).find((p) => p.slot === slot.id);
-    if (existing && !overwrite) continue;
-    const rem = { kcal: t.kcal * slot.share, p: t.p * slot.share, f: t.f * slot.share, c: t.c * slot.share, budget: null };
-    const usedToday = planFor(date).filter((p) => p.slot !== slot.id).map((p) => 'meal:' + p.mealId);
-    const list = recommend({ date, slot: slot.id, rem, n: 8, includeFoods: false, exclude: usedToday })
-      .filter((c) => !c.slots.length || c.slots.includes(slot.id))
+  while (planFor(date).length < n) {
+    const left = n - planFor(date).length;
+    const pt = planTotals(date);
+    const share = (x) => Math.max(0, (t[x] - pt[x]) / left);
+    const rem = { kcal: share('kcal'), p: share('p'), f: share('f'), c: share('c'), budget: null, t };
+    const usedToday = planFor(date).map((p) => 'meal:' + p.mealId);
+    const pick = recommend({ date, rem, n: 8, includeFoods: false, exclude: usedToday })
       .map((c) => ({ ...c, score: c.score - (usedWeek.get(c.id) || 0) * 0.45 }))
-      .sort((a, b) => b.score - a.score);
-    const pick = list[0];
-    if (!pick) continue;
+      .sort((a, b) => b.score - a.score)[0];
+    if (!pick) break;
     usedWeek.set(pick.id, (usedWeek.get(pick.id) || 0) + 1);
-    if (existing) created.push(put('plan', { ...existing, mealId: pick.id, servings: pick.scale }, 'plan'));
-    else created.push(put('plan', { id: city() + ':' + date + ':' + slot.id, city: city(), date, slot: slot.id, mealId: pick.id, servings: pick.scale }, 'plan'));
+    created.push(put('plan', { id: city() + ':' + date + ':' + uid(), city: city(), date, mealId: pick.id, servings: pick.scale, t: Date.now() }, 'plan'));
   }
   return created;
 }
 export function swapOptions(planItem, n = 5) {
   const t = targets();
-  const share = SLOTS.find((s) => s.id === planItem.slot)?.share || 0.25;
-  const rem = { kcal: t.kcal * share, p: t.p * share, f: t.f * share, c: t.c * share, budget: null };
-  return recommend({ date: planItem.date, slot: planItem.slot, rem, n: n + 1, includeFoods: false })
+  const k = 1 / mealsPerDay();
+  const rem = { kcal: t.kcal * k, p: t.p * k, f: t.f * k, c: t.c * k, budget: null, t };
+  const others = planFor(planItem.date).filter((p) => p.id !== planItem.id).map((p) => 'meal:' + p.mealId);
+  return recommend({ date: planItem.date, rem, n: n + 1, includeFoods: false, exclude: others })
     .filter((c) => c.id !== planItem.mealId).slice(0, n);
 }
 export function planTotals(date) {
@@ -448,7 +447,7 @@ export function shoppingFromPlan(from, days) {
   for (let i = 0; i < days; i++) {
     for (const p of planFor(addDays(from, i))) {
       const m = get('meals', p.mealId); if (!m) continue;
-      for (const ing of m.ingredients) need.set(ing.foodId, (need.get(ing.foodId) || 0) + ing.g * (p.servings || 1));
+      for (const ing of countedIngs(m)) need.set(ing.foodId, (need.get(ing.foodId) || 0) + ing.g * (p.servings || 1) / mealYield(m));
     }
   }
   const pantry = pantryMap();
@@ -477,7 +476,7 @@ export function cheapProtein(n = 8) {
 export function ensureSeeds(seedMeals) {
   if (state.meals.length) return;
   for (const m of seedMeals) {
-    state.meals.push({ id: m.id, name: m.name, time: m.time, slots: m.slots, steps: m.steps,
+    state.meals.push({ id: m.id, name: m.name, time: m.time, steps: m.steps,
       ingredients: m.ingredients.map(([foodId, g]) => ({ foodId, g })), fav: true, updatedAt: 1 });
   }
 }

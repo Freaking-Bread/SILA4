@@ -13,7 +13,10 @@ export function on(name, fn) { actions[name] = fn; }
 // ---- шторка ----
 let sheetClose = null;
 export function openSheet(html, { onClose, mount } = {}) {
-  const wrap = $('#sheetWrap'), sheet = $('#sheet');
+  const wrap = $('#sheetWrap');
+  // новый элемент — чтобы обработчики от прошлой шторки не накапливались
+  const old = $('#sheet'), sheet = old.cloneNode(false);
+  old.replaceWith(sheet);
   sheet.innerHTML = `<div class="grab"></div>${html}`;
   wrap.hidden = false; wrap.classList.remove('closing');
   sheet.scrollTop = 0;

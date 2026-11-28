@@ -4,7 +4,7 @@ import { state, live } from './db.js';
 import { parseFoods, intents, norm } from './parse.js';
 import {
   food, nutr, sum, targets, remaining, today, recommend, combos, cheapProtein, allFoods, r0, money, cur,
-  dayEntries, mealNutr, planDay, planFor, addDays, SLOTS, slotName, unitLabel, recentEntries,
+  dayEntries, mealNutr, planDay, planFor, addDays, unitLabel, recentEntries,
 } from './nutrition.js';
 import { generate, aiEnabled } from './ai.js';
 

@@ -162,6 +162,7 @@ function normFood(f) {
     unit: f.unit || 'порция', unitG: +(f.unitG ?? f.portion ?? f.portionG ?? 100), price, aliases: f.aliases || [], tags: f.tags || [] };
 }
 function normMeal(m) {
-  return { ...m, name: m.name || m.title, time: m.time ?? m.prepTime ?? null, slots: m.slots || [], steps: m.steps || m.recipe || '',
-    ingredients: (m.ingredients || []).map((i) => Array.isArray(i) ? { foodId: i[0], g: +i[1] } : { foodId: i.foodId || i.id || i.food, g: +(i.g ?? i.grams ?? 0) }) };
+  const { slots, ...rest } = m;
+  return { ...rest, name: m.name || m.title, time: m.time ?? m.prepTime ?? null, yield: +(m.yield ?? m.servings ?? 1) || 1, steps: m.steps || m.recipe || '',
+    ingredients: (m.ingredients || []).map((i) => Array.isArray(i) ? { foodId: i[0], g: +i[1] } : { ...i, foodId: i.foodId || i.id || i.food, g: +(i.g ?? i.grams ?? 0) }) };
 }
