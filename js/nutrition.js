@@ -73,7 +73,7 @@ export function mealNutr(meal, servings = 1, opts = null) {
   const ings = countedIngs(meal, opts);
   const t = sum(ings.map((i) => nutr(i.foodId, i.g * k)));
   t.g = ings.reduce((s, i) => s + i.g * k, 0);
-  if (!ings.length) { t.cost = null; t.costKnown = false; }
+  if (!ings.length) { const pr = meal.price?.[cur()]; t.cost = pr == null ? null : pr * servings; t.costKnown = pr != null; }
   if (!meal.kbju) return t;
   const kb = meal.kbju;
   const out = { ...t, kcal: kb.kcal * servings, p: kb.p * servings, f: kb.f * servings, c: kb.c * servings };

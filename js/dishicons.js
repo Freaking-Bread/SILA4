@@ -9,6 +9,6 @@ export const DISH_ICON = {
   // кафе и фастфуд
   m_cafe_latte: 'hot_beverage', m_cafe_cornetto: 'croissant', m_cafe_tramezzino: 'sandwich', m_pizza_margherita: 'pizza',
   m_calzone_pm: 'pizza', m_suppli_amatriciana: 'falafel', m_mc_combo: 'french_fries', m_mc_double_cheese: 'hamburger',
-  m_mc_chicken: 'hamburger', m_mc_double_chicken_bbq: 'hamburger',
+  m_mc_chicken: 'hamburger', m_poke_ilove: 'green_salad', m_mc_double_chicken_bbq: 'hamburger',
   m_rice_porridge: 'cooked_rice', m_semolina: 'custard', m_millet: 'sheaf_of_rice', m_oat_milk: 'glass_of_milk',
 };

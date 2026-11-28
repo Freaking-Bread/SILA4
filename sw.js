@@ -1,5 +1,5 @@
 // Service worker: офлайн-режим. Оболочка и картинки — из кэша (мгновенно), обновление — в фоне.
-const CACHE = 'sila4-v15';
+const CACHE = 'sila4-v16';
 const SHELL = [
  "./",
  "index.html",
@@ -114,6 +114,7 @@ const SHELL = [
  "img/dish/fondue.webp",
  "img/dish/french_fries.webp",
  "img/dish/glass_of_milk.webp",
+ "img/dish/green_salad.webp",
  "img/dish/hamburger.webp",
  "img/dish/hot_beverage.webp",
  "img/dish/ice_cream.webp",
