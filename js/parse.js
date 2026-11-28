@@ -1,5 +1,6 @@
 // Локальный разбор фраз о еде: «четыре яйца, два чизбургера и протеиновый коктейль», «200 г творога».
-import { allFoods, food } from './nutrition.js';
+import { allFoods, food, city } from './nutrition.js';
+import { live } from './db.js';
 
 const NUM = {
   'один': 1, 'одна': 1, 'одно': 1, 'одну': 1, 'два': 2, 'две': 2, 'три': 3, 'четыре': 4, 'пять': 5, 'шесть': 6,
@@ -15,16 +16,23 @@ const UNIT = [
 export const norm = (s) => (s || '').toLowerCase().replace(/ё/g, 'е');
 
 let aliasIndex = null, aliasKey = null;
+// Блюда текущего города (его «скрэмбл», «поке», «макчикен») — ищутся раньше продуктов
+const cityMeals = () => live('meals').filter((m) => !m.cities || m.cities.includes(city()));
 function index() {
   const foods = allFoods();
-  if (aliasIndex && aliasKey === foods) return aliasIndex;
+  const meals = cityMeals();
+  const key = foods.length + ':' + meals.map((m) => m.id + (m.updatedAt || 0)).join(',') + city();
+  if (aliasIndex && aliasKey === key) return aliasIndex;
   const list = [];
+  for (const m of meals) {
+    for (const a of new Set([...(m.aliases || []), m.name])) { const n = norm(a).trim(); if (n.length >= 3) list.push({ a: n, id: m.id, meal: true }); }
+  }
   for (const f of foods) {
     const names = new Set([...(f.aliases || []), f.name]);
     for (const a of names) { const n = norm(a).trim(); if (n.length >= 3) list.push({ a: n, id: f.id }); }
   }
-  list.sort((x, y) => y.a.length - x.a.length);
-  aliasIndex = list; aliasKey = foods;
+  list.sort((x, y) => y.a.length - x.a.length || (y.meal ? 1 : 0) - (x.meal ? 1 : 0));
+  aliasIndex = list; aliasKey = key;
   return list;
 }
 
@@ -33,7 +41,7 @@ function findFoods(text) {
   const t = norm(text);
   const taken = new Array(t.length).fill(false);
   const hits = [];
-  for (const { a, id } of index()) {
+  for (const { a, id, meal } of index()) {
     let from = 0;
     while (true) {
       const i = t.indexOf(a, from);
@@ -46,7 +54,7 @@ function findFoods(text) {
       if (tail > (a.length <= 4 ? 2 : 6)) continue;
       if (taken.slice(i, j).some(Boolean)) continue;
       for (let k = i; k < j; k++) taken[k] = true;
-      hits.push({ i, j, id });
+      hits.push({ i, j, id, meal });
     }
   }
   return hits.sort((x, y) => x.i - y.i);
@@ -81,6 +89,7 @@ export function parseFoods(text) {
     // «творог 200 г», «рис 150гр»
     const am = after.match(/^\s*(\d+(?:[.,]\d+)?)\s*(кг|г|гр|грамм|мл|л)\b/);
     if (am && n == null) { n = parseFloat(am[1].replace(',', '.')); unit = unitOf(am[2]); }
+    if (h.meal) { items.push({ mealId: h.id, servings: n && n < 20 ? n : 1 }); prevEnd = h.j; continue; }
     const f = food(h.id);
     let g;
     if (n == null) g = f.unitG;
@@ -94,7 +103,11 @@ export function parseFoods(text) {
   }
   // объединяем дубли
   const m = new Map();
-  for (const it of items) { const x = m.get(it.foodId); if (x) x.g += it.g; else m.set(it.foodId, { ...it }); }
+  for (const it of items) {
+    const k = it.mealId ? 'm:' + it.mealId : it.foodId;
+    const x = m.get(k);
+    if (x) { if (it.mealId) x.servings += it.servings; else x.g += it.g; } else m.set(k, { ...it });
+  }
   return [...m.values()];
 }
 
@@ -110,5 +123,8 @@ export function intents(text) {
     cheap: /дешев|дёшев|бюджет|эконом/.test(t),
     left: /сколько осталось|остаток|осталось/.test(t),
     ate: /съел|поел|выпил|скушал|сожрал|навернул|захавал|похавал/.test(t),
+    // вопрос/совет, а не запись съеденного
+    question: /\?|как (на )?сч[её]т|стоит ли|можно ли|норм(ально)? ли|хватит ли|посоветуй|что (мне )?(лучше |бы )?(съесть|скушать|поесть|покушать)|лучше|оцени|подойд/.test(t),
+    tomorrow: /завтра/.test(t),
   };
 }

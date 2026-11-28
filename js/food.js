@@ -308,11 +308,11 @@ function msgView(m) {
     ${m.items?.length ? `<div class="msg__items">${m.items.map((it, i) => `<div class="msg__item">
         <span class="check ${it.off ? '' : 'on'}" data-a="chatItemToggle" data-mid="${m.id}" data-i="${i}" role="checkbox">${ic('check')}</span>
         <div class="grow"><div>${esc(it.name)} ${it.est ? '<span class="pill est">≈</span>' : ''}</div><div class="macros">${r0(it.kcal)} ккал · Б ${r0(it.p)} · Ж ${r0(it.f)} · У ${r0(it.c)}</div></div>
-        <input class="input num" inputmode="numeric" value="${r0(it.g)}" data-chatg="${i}" data-mid="${m.id}" ${m.logged ? 'disabled' : ''}><span class="dim small">г</span></div>`).join('')}
+        <input class="input num" inputmode="decimal" value="${it.mealId ? fmtNum(it.g) : r0(it.g)}" data-chatg="${i}" data-mid="${m.id}" ${m.logged ? 'disabled' : ''}><span class="dim small">${it.mealId ? 'порц.' : 'г'}</span></div>`).join('')}
       <div class="msg__item" style="justify-content:space-between"><b class="num" data-tot="${m.id}">${totLine(m)}</b>
-        ${m.logged ? `<span class="pill up">${ic('check')}в дневнике</span>` : `<button class="btn sm food" data-a="chatLog" data-mid="${m.id}">${ic('plus')}В дневник</button>`}</div></div>` : ''}
+        ${m.logged ? `<span class="pill up">${ic('check')}${m.planDate ? 'в плане' : 'в дневнике'}</span>` : `<button class="btn sm food" data-a="chatLog" data-mid="${m.id}">${ic('plus')}${m.planDate ? 'В план на завтра' : 'В дневник'}</button>`}</div></div>` : ''}
     ${m.suggest?.length ? `<div class="msg__items">${m.suggest.map((c, i) => `<div class="msg__item"><div class="grow"><div>${esc(c.name)} <span class="dim small">${esc(c.label)}</span></div><div class="macros">${r0(c.kcal)} ккал · Б ${r0(c.p)}${c.cost != null ? ' · ' + money(c.cost) : ''}</div></div>
-        <button class="btn sm" data-a="chatSugLog" data-mid="${m.id}" data-i="${i}">Съел</button></div>`).join('')}</div>` : ''}
+        ${m.planDate && c.kind !== 'meal' ? '' : `<button class="btn sm" data-a="chatSugLog" data-mid="${m.id}" data-i="${i}">${m.planDate ? 'В план' : 'Съел'}</button>`}</div>`).join('')}</div>` : ''}
     ${m.estimate ? '<div class="small" style="margin-top:8px;color:var(--warn)">≈ Значения по фото или оценке ИИ — приблизительные</div>' : ''}
     <div class="msg__src"><span class="pill">${m.source === 'ai' ? ic('spark') + 'ИИ' : ic('bolt') + 'офлайн'}</span>${m.note ? `<span class="pill warn">${esc(m.note)}</span>` : ''}</div>
   </div>`;
@@ -336,7 +336,8 @@ async function sendChat({ text = '', image = null, audio = null, thumb = null })
   del('chat', typing.id, 'chat');
   put('chat', {
     id: uid(), role: 'bot', t: Date.now(), text: res.text, source: res.source, note: res.note, estimate: res.estimate,
-    items: (res.items || []).map((it) => ({ foodId: it.foodId, name: it.name, g: it.g, kcal: it.kcal, p: it.p, f: it.f, c: it.c, cost: it.cost, est: it.est, per: it.g ? { kcal: it.kcal / it.g, p: it.p / it.g, f: it.f / it.g, c: it.c / it.g, cost: it.cost == null ? null : it.cost / it.g } : null })),
+    planDate: res.planDate || null,
+    items: (res.items || []).map((it) => ({ mealId: it.mealId, foodId: it.foodId, name: it.name, g: it.g, kcal: it.kcal, p: it.p, f: it.f, c: it.c, cost: it.cost, est: it.est, per: it.g ? { kcal: it.kcal / it.g, p: it.p / it.g, f: it.f / it.g, c: it.c / it.g, cost: it.cost == null ? null : it.cost / it.g } : null })),
     suggest: packSuggest(res),
   }, 'chat');
   render(); scrollChat();
@@ -395,7 +396,8 @@ export function onChatGrams(inp) {
   const m = get('chat', inp.dataset.mid); if (!m) return;
   const it = m.items[+inp.dataset.chatg];
   const g = parseFloat(inp.value.replace(',', '.')); if (!g) return;
-  if (it.foodId && food(it.foodId)) Object.assign(it, nutr(it.foodId, g), { g });
+  if (it.mealId && get('meals', it.mealId)) { const n = mealNutr(get('meals', it.mealId), g); Object.assign(it, { g, kcal: n.kcal, p: n.p, f: n.f, c: n.c, cost: n.costKnown ? n.cost : null }); }
+  else if (it.foodId && food(it.foodId)) Object.assign(it, nutr(it.foodId, g), { g });
   else if (it.per) Object.assign(it, { g, kcal: it.per.kcal * g, p: it.per.p * g, f: it.per.f * g, c: it.per.c * g, cost: it.per.cost == null ? null : it.per.cost * g });
   put('chat', m, 'chat');
   const row = inp.closest('.msg__item'); row.querySelector('.macros').textContent = `${r0(it.kcal)} ккал · Б ${r0(it.p)} · Ж ${r0(it.f)} · У ${r0(it.c)}`;
@@ -403,8 +405,16 @@ export function onChatGrams(inp) {
 }
 on('chatLog', (el) => {
   const m = get('chat', el.dataset.mid); if (!m) return;
+  if (m.planDate) {
+    let n = 0;
+    for (const it of m.items.filter((x) => !x.off && x.mealId && get('meals', x.mealId))) {
+      put('plan', { id: city() + ':' + m.planDate + ':' + uid(), city: city(), date: m.planDate, mealId: it.mealId, servings: it.g || 1, t: Date.now() + n++ }, 'plan');
+    }
+    m.logged = true; put('chat', m, 'chat'); render(); toast(n ? 'Добавлено в план на завтра' : 'В план попадают только блюда'); return;
+  }
   for (const it of m.items.filter((x) => !x.off)) {
-    if (it.foodId && food(it.foodId)) logEntry(today(), entryFromFood(it.foodId, it.g, { src: m.source === 'ai' ? 'ai' : 'chat', est: !!it.est }));
+    if (it.mealId && get('meals', it.mealId)) logEntry(today(), entryFromMeal(get('meals', it.mealId), it.g || 1, { src: m.source === 'ai' ? 'ai' : 'chat' }));
+    else if (it.foodId && food(it.foodId)) logEntry(today(), entryFromFood(it.foodId, it.g, { src: m.source === 'ai' ? 'ai' : 'chat', est: !!it.est }));
     else logEntry(today(), { name: it.name, g: it.g, kcal: it.kcal, p: it.p, f: it.f, c: it.c, cost: it.cost, cur: cur(), est: true, src: 'ai' });
   }
   m.logged = true; put('chat', m, 'chat'); render(); toast('Записано в дневник');
@@ -412,6 +422,11 @@ on('chatLog', (el) => {
 on('chatSugLog', (el) => {
   const m = get('chat', el.dataset.mid); const c = m?.suggest?.[+el.dataset.i]; if (!c) return;
   learn(c.key, 'accept');
+  if (m.planDate) {
+    if (c.kind !== 'meal' || !get('meals', c.id)) return;
+    put('plan', { id: city() + ':' + m.planDate + ':' + uid(), city: city(), date: m.planDate, mealId: c.id, servings: c.scale || 1, t: Date.now() }, 'plan');
+    el.outerHTML = `<span class="pill up">${ic('check')}</span>`; toast('Добавлено в план на завтра'); return;
+  }
   if (c.kind === 'meal' && get('meals', c.id)) logEntry(today(), entryFromMeal(get('meals', c.id), c.scale, { src: 'chat' }));
   else if (food(c.id)) logEntry(today(), entryFromFood(c.id, food(c.id).unitG * c.scale, { src: 'chat' }));
   el.outerHTML = `<span class="pill up">${ic('check')}</span>`;
