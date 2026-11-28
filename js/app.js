@@ -95,7 +95,17 @@ onSync((st) => {
   render({ scroll: true });
   if (!state.profile.age && !localStorageFlag('onboarded')) { localStorageFlag('onboarded', true); settingsSheet('profile'); }
   startAutoSync();
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    // новая версия приложения скачалась → один раз перезагружаемся, чтобы сразу показать её
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloaded) return;
+      reloaded = true;
+      if (!sheetOpen() && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) location.reload();
+    });
+    navigator.serviceWorker.register('sw.js').then((r) => r.update()).catch(() => {});
+  }
 })();
 
 function localStorageFlag(k, v) {
