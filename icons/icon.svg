@@ -1,18 +1,40 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <radialGradient id="bg" cx="0.72" cy="0.22" r="0.95">
-      <stop offset="0" stop-color="#2A3108"/>
-      <stop offset="0.45" stop-color="#121509"/>
+    <radialGradient id="bg" cx="0.7" cy="0.25" r="0.95">
+      <stop offset="0" stop-color="#262B10"/>
+      <stop offset="0.5" stop-color="#121410"/>
       <stop offset="1" stop-color="#08090A"/>
     </radialGradient>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#EEFF6A"/>
-      <stop offset="1" stop-color="#8CFF3A"/>
+    <linearGradient id="bolt" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F2FF7A"/>
+      <stop offset="1" stop-color="#9DFF3A"/>
+    </linearGradient>
+    <linearGradient id="arm" x1="0" y1="0" x2="0.3" y2="1">
+      <stop offset="0" stop-color="#FFC46B"/>
+      <stop offset="0.55" stop-color="#FF9F43"/>
+      <stop offset="1" stop-color="#F06A2A"/>
     </linearGradient>
   </defs>
   <rect width="512" height="512" fill="url(#bg)"/>
-  <circle cx="256" cy="256" r="168" fill="none" stroke="url(#g)" stroke-width="40"/>
-  <circle cx="256" cy="256" r="110" fill="none" stroke="url(#g)" stroke-width="9" opacity=".4"/>
-  <circle cx="256" cy="256" r="16" fill="none" stroke="url(#g)" stroke-width="6" opacity=".35"/>
-  <path d="M283 112L166 282h80l-24 118 124-178h-82z" fill="url(#g)" stroke="#08090A" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M346 30 L112 292 H232 L172 488 L420 196 H298 L378 30 Z" fill="url(#bolt)" stroke="#08090A" stroke-width="14" stroke-linejoin="round"/>
+  <g transform="translate(46 52) scale(.8)">
+    <path fill="url(#arm)" stroke="#08090A" stroke-width="17" stroke-linejoin="round" d="M96 318
+      C128 312 150 266 202 252
+      C252 239 288 264 294 300
+      C298 274 292 248 282 230
+      C258 222 246 192 258 168
+      C272 140 330 134 354 156
+      C374 176 370 208 357 226
+      C373 264 380 332 363 374
+      C351 404 310 412 270 407
+      C210 400 150 398 96 398 Z"/>
+    <g fill="none" stroke="#08090A" stroke-width="8" stroke-linecap="round">
+      <path d="M262 186 C276 184 286 190 290 202"/>
+      <path d="M268 166 C284 162 298 170 302 184"/>
+      <path d="M294 300 C300 322 312 340 330 352"/>
+      <path d="M196 334 C230 324 262 332 286 352"/>
+    </g>
+    <path d="M146 296 C168 274 196 264 228 264" fill="none" stroke="#FFE7B8" stroke-width="12" stroke-linecap="round" opacity=".75"/>
+    <path d="M330 170 C344 178 350 192 348 206" fill="none" stroke="#FFE7B8" stroke-width="9" stroke-linecap="round" opacity=".6"/>
+  </g>
 </svg>

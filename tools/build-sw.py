@@ -2,7 +2,7 @@
 # Запуск из папки SILA4: python tools/build-sw.py
 import os, re, json
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-files = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'img/program.jpg']
+files = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'img/program.jpg']
 files += ['js/' + f for f in sorted(os.listdir(os.path.join(root, 'js')))]
 files += ['img/ex/' + f for f in sorted(os.listdir(os.path.join(root, 'img', 'ex')))]
 files += ['img/dish/' + f for f in sorted(os.listdir(os.path.join(root, 'img', 'dish')))]
