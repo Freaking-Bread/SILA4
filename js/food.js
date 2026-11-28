@@ -452,8 +452,9 @@ function mealsView() {
   const q = normQ(mealsQ);
   const all = live('meals').filter((m) => !q || normQ(m.name).includes(q) || (m.ingredients || []).some((i) => normQ(i.name || food(i.foodId)?.name).includes(q)))
     .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
-  const mine = all.filter((m) => !blocked(m) && m.status !== 'suggested');
-  const tryList = all.filter((m) => !blocked(m) && m.status === 'suggested');
+  const mine = all.filter((m) => !blocked(m) && !m.out && m.status !== 'suggested');
+  const outList = all.filter((m) => !blocked(m) && m.out);
+  const tryList = all.filter((m) => !blocked(m) && !m.out && m.status === 'suggested');
   const off = all.filter(blocked);
   const sec = (title, list, cls = '') => list.length ? `<div class="sec"><h2>${title}</h2><span class="muted num">${list.length}</span></div><div class="meals ${cls}">${list.map(mealCard).join('')}</div>` : '';
   return `<div class="page">
@@ -461,7 +462,7 @@ function mealsView() {
       <input class="input grow" id="mealsQ" placeholder="Найти блюдо или продукт" value="${esc(mealsQ)}" autocomplete="off">
       <button class="btn food" data-a="editMeal" aria-label="Новое блюдо">${ic('plus')}</button>
     </div>
-    ${sec('Мои блюда', mine)}${sec('Попробовать', tryList)}${sec(`Не для ${city() === 'rome' ? 'Рима' : 'Караганды'}`, off, 'dimmed')}
+    ${sec('Мои блюда', mine)}${sec('Кафе и фастфуд', outList)}${sec('Попробовать', tryList)}${sec(`Не для ${city() === 'rome' ? 'Рима' : 'Караганды'}`, off, 'dimmed')}
     ${all.length ? '' : '<div class="empty">Ничего не нашлось</div>'}
   </div>`;
 }
@@ -484,7 +485,7 @@ on('openMeal', (el) => {
   const optK = (i) => (i.kbju ? i.kbju : nutr(i.foodId, i.g / y));
   openSheet(`<div class="dish">
       <span class="dish__ic" style="${tileStyle(m)}">${mealPic(m)}</span>
-      <div class="dish__t"><h2>${esc(m.name)}</h2>${y > 1 ? `<div class="muted small">рецепт на ${y} ${plural(y, 'порцию', 'порции', 'порций')}</div>` : ''}</div>
+      <div class="dish__t"><h2>${esc(m.name)}</h2>${m.portion ? `<div class="muted small">${esc(m.portion)}</div>` : ''}${y > 1 ? `<div class="muted small">рецепт на ${y} ${plural(y, 'порцию', 'порции', 'порций')}</div>` : ''}</div>
       <button class="iconbtn" data-a="closeSheet" aria-label="Закрыть">${ic('x')}</button>
     </div>
     <div class="rcp__nut" id="rNut"></div>

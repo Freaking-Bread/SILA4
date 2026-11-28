@@ -73,6 +73,7 @@ export function mealNutr(meal, servings = 1, opts = null) {
   const ings = countedIngs(meal, opts);
   const t = sum(ings.map((i) => nutr(i.foodId, i.g * k)));
   t.g = ings.reduce((s, i) => s + i.g * k, 0);
+  if (!ings.length) { t.cost = null; t.costKnown = false; }
   if (!meal.kbju) return t;
   const kb = meal.kbju;
   const out = { ...t, kcal: kb.kcal * servings, p: kb.p * servings, f: kb.f * servings, c: kb.c * servings };
@@ -281,6 +282,7 @@ function pantryMap() {
 export function candidates({ includeFoods = true } = {}) {
   const out = [];
   for (const meal of live('meals')) {
+    if (meal.out) continue; // кафе и фастфуд — только по его выбору, не предлагаем
     out.push({ kind: 'meal', id: meal.id, key: 'meal:' + meal.id, name: meal.name, meal, ingredients: countedIngs(meal), time: meal.time || 15, scales: [0.75, 1, 1.25, 1.5] });
   }
   if (includeFoods) {
