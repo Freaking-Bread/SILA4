@@ -97,14 +97,15 @@ h1, h2, h3 { font-family: var(--fontD); margin: 0; letter-spacing: -.02em; }
 .tab.on[data-tab="food"] { background: var(--food); color: #1A0D00; }
 
 @media (min-width: 900px) {
-  .app { display: grid; grid-template-columns: 230px 1fr; grid-template-rows: auto auto 1fr; column-gap: 28px; padding: 0 24px; }
+  .app { display: grid; grid-template-columns: 230px minmax(0, 1fr); grid-template-rows: auto auto 1fr; column-gap: 28px; padding: 0 24px; }
   .top { grid-column: 1 / -1; padding: 18px 0 10px; }
   .tabbar { position: sticky; top: 76px; transform: none; left: auto; bottom: auto; grid-row: 2 / 4; grid-column: 1; align-self: start;
     flex-direction: column; background: transparent; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; padding: 0; }
   .tab { padding: 14px 18px; font-size: 16px; }
   .tab:not(.on):hover { background: var(--s1); color: var(--t1); }
   .subnav { grid-column: 2; position: sticky; top: 64px; padding: 4px 0 12px; }
-  .view { grid-column: 2; padding: 4px 0 60px; }
+  .view { grid-column: 2; padding: 4px 0 60px; min-width: 0; }
+  .quick { margin: 0; padding-left: 0; padding-right: 0; }
 }
 
 /* ---------- базовые блоки ---------- */
