@@ -1,7 +1,7 @@
 // Раздел «Похавать»: дневник, ассистент, блюда, план на неделю, кладовая и покупки, продукты.
 import { state, live, get, put, del, uid, photos, local, setObj } from './db.js';
 import {
-  cur, curSign, money, r0, today, addDays, isoDate, allFoods, food, nutr, sum, mealNutr, mealYield, countedIngs, dayEntries, dayTotals,
+  cur, curSign, money, r0, today, addDays, isoDate, allFoods, food, nutr, sum, mealNutr, mealYield, countedIngs, adjCount, dayEntries, dayTotals,
   entryFromFood, entryFromMeal, logEntry, recentEntries, targets, remaining, weightTrend, weightSeries,
   learn, recommend, combos, planFor, planDay, swapOptions, planTotals, shoppingFromPlan, cheapProtein, unitLabel, fmtNum, priceOf,
   city, budget, foodBadge, foodPref, isExcluded,
@@ -550,6 +550,7 @@ on('openMeal', (el) => {
   const y = mealYield(m);
   rcp = { m, eat: 1, opts: local.get('mealOpts', {})[m.id] || [] };
   const optIngs = (m.ingredients || []).filter((i) => (i.opt || i.rm) && i.foodId);
+  const adjIngs = (m.ingredients || []).filter((i) => i.adj && i.q && i.foodId);
   const tok = (i) => (i.opt ? i.foodId : '-' + i.foodId);
   const isOn = (i) => (i.opt ? rcp.opts.includes(i.foodId) : !rcp.opts.includes('-' + i.foodId));
   const optK = (i) => (i.kbju ? i.kbju : nutr(i.foodId, i.g / y));
@@ -559,6 +560,8 @@ on('openMeal', (el) => {
       <button class="iconbtn" data-a="closeSheet" aria-label="Закрыть">${ic('x')}</button>
     </div>
     <div class="rcp__nut" id="rNut"></div>
+    ${adjIngs.map((i) => `<div class="adj"><span>${esc(i.name || food(i.foodId)?.name)}</span>
+      <div class="stepper sm"><button data-radj="${i.foodId}" data-d="-1" aria-label="Меньше">${ic('minus')}</button><b data-adjv="${i.foodId}">${adjCount(i, rcp.opts)} ${esc(i.u || 'шт')}</b><button data-radj="${i.foodId}" data-d="1" aria-label="Больше">${ic('plus')}</button></div></div>`).join('')}
     ${optIngs.length ? `<div class="rcp__opts">${optIngs.map((i) => `<button class="opt ${isOn(i) ? 'on' : ''}" data-ropt="${tok(i)}"><span class="check">${ic('check')}</span>${i.opt ? '+ ' : ''}${esc(i.name || food(i.foodId)?.name)} <span class="dim">${i.opt ? '+' : ''}${r0(optK(i).kcal)} ккал · Б ${fmt(optK(i).p)}</span></button>`).join('')}</div>` : ''}
     <div class="dish__foot">
       <button class="btn" data-a="editMeal" data-id="${m.id}" aria-label="Изменить">${ic('edit')}</button>
@@ -571,6 +574,13 @@ on('openMeal', (el) => {
       hydratePhotos(sheet);
       sheet.addEventListener('click', (ev) => {
         const e = ev.target.closest('[data-reat]'); if (e) { rcp.eat = Math.max(0.5, rcp.eat + +e.dataset.reat); drawRcp(); return; }
+        const a = ev.target.closest('[data-radj]'); if (a) {
+          const i = adjIngs.find((x) => x.foodId === a.dataset.radj);
+          const n = Math.min(12, Math.max(1, adjCount(i, rcp.opts) + +a.dataset.d));
+          rcp.opts = rcp.opts.filter((x) => !String(x).startsWith(i.foodId + '=')).concat(n === i.q ? [] : [i.foodId + '=' + n]);
+          $(`[data-adjv="${i.foodId}"]`, sheet).textContent = `${n} ${i.u || 'шт'}`;
+          local.set('mealOpts', { ...local.get('mealOpts', {}), [m.id]: rcp.opts }); drawRcp(); return;
+        }
         const o = ev.target.closest('[data-ropt]'); if (o) {
           const id = o.dataset.ropt;
           rcp.opts = rcp.opts.includes(id) ? rcp.opts.filter((x) => x !== id) : [...rcp.opts, id];
@@ -591,7 +601,9 @@ function drawRcp() {
 function plural(n, a, b, c) { n = Math.abs(Math.round(n)); const m10 = n % 10, m100 = n % 100; return m10 === 1 && m100 !== 11 ? a : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? b : c; }
 on('mealLog', (el) => {
   const m = get('meals', el.dataset.id);
-  const rec = logEntry(today(), entryFromMeal(m, rcp?.eat || 1, { src: 'meal' }, rcp?.opts));
+  // в названии записи — выбранное количество («Омлет с сыром · 6 яиц»)
+  const extra = (m.ingredients || []).filter((i) => i.adj && i.q).map((i) => { const n = adjCount(i, rcp?.opts); return `${n} ${plural(n, ...(Array.isArray(i.adj) ? i.adj : ['шт', 'шт', 'шт']))}`; }).join(', ');
+  const rec = logEntry(today(), entryFromMeal(m, rcp?.eat || 1, { src: 'meal', ...(extra ? { name: `${m.name} · ${extra}` } : {}) }, rcp?.opts));
   closeSheet(); render(); toast('Записано в дневник', () => { del('diary', rec.id); render(); });
 });
 on('mealToPlan', (el) => {

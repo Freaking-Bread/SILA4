@@ -66,7 +66,10 @@ export function sum(list) {
 // Пряности и «по вкусу» (без foodId) в КБЖУ не входят; опциональные — только если включены (opts).
 export const mealYield = (meal) => meal.yield || 1;
 // opt — по желанию (включается: id в opts), rm — входит по умолчанию, но его можно убрать ('-id' в opts)
-export const countedIngs = (meal, opts = null) => (meal.ingredients || []).filter((i) => i.foodId && i.g && (!i.opt || opts?.includes(i.foodId)) && !(i.rm && opts?.includes('-' + i.foodId)));
+// adj — количество можно менять (яйца в омлете): токен 'egg=6' в opts; i.q — сколько штук по умолчанию, i.g — их граммы
+export const adjCount = (i, opts) => { const t = (opts || []).find((x) => typeof x === 'string' && x.startsWith(i.foodId + '=')); return t ? +t.split('=')[1] : i.q; };
+const withAdj = (i, opts) => (i.adj && i.q ? { ...i, g: i.g / i.q * adjCount(i, opts) } : i);
+export const countedIngs = (meal, opts = null) => (meal.ingredients || []).filter((i) => i.foodId && i.g && (!i.opt || opts?.includes(i.foodId)) && !(i.rm && opts?.includes('-' + i.foodId))).map((i) => withAdj(i, opts));
 // meal.kbju — точные КБЖУ на порцию (из его книги рецептов): тогда состав нужен только для цены и граммов.
 // У опционального ингредиента может быть своё i.kbju (на порцию), например пармезан +80 ккал.
 export function mealNutr(meal, servings = 1, opts = null) {
@@ -81,6 +84,10 @@ export function mealNutr(meal, servings = 1, opts = null) {
   for (const i of ings.filter((x) => x.opt)) {
     const add = i.kbju ? { kcal: i.kbju.kcal * servings, p: i.kbju.p * servings, f: i.kbju.f * servings, c: i.kbju.c * servings } : nutr(i.foodId, i.g * k);
     out.kcal += add.kcal; out.p += add.p; out.f += add.f; out.c += add.c;
+  }
+  for (const i of (meal.ingredients || []).filter((x) => x.adj && x.q && adjCount(x, opts) !== x.q)) {
+    const d = nutr(i.foodId, i.g / i.q * (adjCount(i, opts) - i.q) * k);
+    out.kcal += d.kcal; out.p += d.p; out.f += d.f; out.c += d.c;
   }
   for (const i of (meal.ingredients || []).filter((x) => x.rm && opts?.includes('-' + x.foodId))) {
     const sub = i.kbju ? { kcal: i.kbju.kcal * servings, p: i.kbju.p * servings, f: i.kbju.f * servings, c: i.kbju.c * servings } : nutr(i.foodId, i.g * k);
