@@ -73,12 +73,12 @@ function diaryView() {
       </div>
     </section>
     ${t.needsProfile ? `<button class="card row" style="width:100%;text-align:left;margin-top:12px" data-a="settings" data-sec="profile"><span class="ind same">${ic('info')}</span><div class="grow"><b>Возраст и рост</b><div class="muted small">для точной нормы калорий</div></div>${ic('right')}</button>` : ''}
+    <div class="sec"><h2>Съедено</h2><button class="btn sm food" data-a="addFood">${ic('plus')}Добавить</button></div>
+    ${entries.length ? `<div class="list">${entries.map(entryRow).join('')}</div>` : `<div class="empty small">Пока пусто</div>`}
     ${recents.length ? `<div class="sec"><h2>Быстро</h2></div>
       <div class="quick">${recents.map((e) => `<button class="qchip" data-a="quickLog" data-id="${e.id}">${mealOf(e) ? mealThumb(mealOf(e), 'sm') : ''}<span><b>${esc(e.name)}</b><span>${e.servings && e.servings !== 1 ? fmtNum(e.servings) + ' порц. · ' : e.g ? r0(e.g) + ' г · ' : ''}${r0(e.kcal)} ккал · Б ${r0(e.p)}</span></span></button>`).join('')}</div>` : ''}
     ${recs.length && t.kcal - tot.kcal > 120 ? `<div class="sec"><h2>Что съесть дальше</h2><button class="btn sm ghost" data-a="combos">${ic('spark')}Комбинации</button></div>
       ${recs.map((c, i) => recCard(c, i)).join('')}` : ''}
-    <div class="sec"><h2>Съедено</h2><button class="btn sm food" data-a="addFood">${ic('plus')}Добавить</button></div>
-    ${entries.length ? `<div class="list">${entries.map(entryRow).join('')}</div>` : `<div class="empty small">Пока пусто</div>`}
     <div class="sec"><h2>Вес</h2><span class="muted">цель ${fmt(state.profile.goalMin)}–${fmt(state.profile.goalMax)} кг</span></div>
     <div class="card">
       <div class="row between"><div><b style="font:800 28px var(--fontD)" class="num">${wt.last != null ? fmt(wt.last) : fmt(state.profile.weight)}</b> <span class="muted">кг</span>
@@ -470,7 +470,7 @@ const photoUrls = new Map();
 export async function hydratePhotos(root = document) {
   for (const img of $$('img[data-photo]', root)) {
     const id = img.dataset.photo;
-    if (photoUrls.has(id)) { img.src = photoUrls.get(id); img.hidden = false; continue; }
+    if (photoUrls.has(id)) { img.src = photoUrls.get(id); img.hidden = false; img.parentElement.querySelector('.mono')?.remove(); continue; }
     let blob = await photos.get(id);
     if (!blob) blob = await fetchPhoto(id);
     if (!blob) continue;

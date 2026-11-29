@@ -13,7 +13,7 @@ for sec in (sorted(os.listdir(vroot)) if os.path.isdir(vroot) else []):
     for f in sorted(os.listdir(d)):
         kind = 'video' if re.search(r'\.(mp4|m4v|mov|webm)$', f, re.I) else 'image' if re.search(r'\.(png|jpe?g|webp|gif)$', f, re.I) else None
         if not kind: continue
-        title = re.sub(r'^\d+[\s._-]*', '', os.path.splitext(f)[0]).replace('_', ' ').strip() or f
+        title = re.sub(r'^\d+[_.]\s*', '', os.path.splitext(f)[0]).replace('_', ' ').strip() or f
         vids.append({'id': sec + '/' + f, 'sec': sec, 'title': title[:1].upper() + title[1:], 'kind': kind, 'src': 'media/' + sec + '/' + f,
                      'size': os.path.getsize(os.path.join(d, f)), 'v': int(os.path.getmtime(os.path.join(d, f)))})
 with open(os.path.join(root, 'js', 'videos.js'), 'w', encoding='utf8') as fh:

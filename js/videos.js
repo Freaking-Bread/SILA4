@@ -75,7 +75,7 @@ export const VIDEOS = [
  {
   "id": "neck/10 медленных.MP4",
   "sec": "neck",
-  "title": "Медленных",
+  "title": "10 медленных",
   "kind": "video",
   "src": "media/neck/10 медленных.MP4",
   "size": 1153878,
@@ -84,7 +84,7 @@ export const VIDEOS = [
  {
   "id": "neck/10 повторений.MP4",
   "sec": "neck",
-  "title": "Повторений",
+  "title": "10 повторений",
   "kind": "video",
   "src": "media/neck/10 повторений.MP4",
   "size": 1311517,
@@ -93,7 +93,7 @@ export const VIDEOS = [
  {
   "id": "neck/8 повторений 2.MP4",
   "sec": "neck",
-  "title": "Повторений 2",
+  "title": "8 повторений 2",
   "kind": "video",
   "src": "media/neck/8 повторений 2.MP4",
   "size": 1135547,
@@ -102,7 +102,7 @@ export const VIDEOS = [
  {
   "id": "neck/8 повторений.MP4",
   "sec": "neck",
-  "title": "Повторений",
+  "title": "8 повторений",
   "kind": "video",
   "src": "media/neck/8 повторений.MP4",
   "size": 1204685,
@@ -129,7 +129,7 @@ export const VIDEOS = [
  {
   "id": "press/5-ти минутка.MP4",
   "sec": "press",
-  "title": "Ти минутка",
+  "title": "5-ти минутка",
   "kind": "video",
   "src": "media/press/5-ти минутка.MP4",
   "size": 27949267,
