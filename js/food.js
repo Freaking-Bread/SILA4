@@ -549,7 +549,9 @@ on('openMeal', (el) => {
   const m = get('meals', el.dataset.id); if (!m) return;
   const y = mealYield(m);
   rcp = { m, eat: 1, opts: local.get('mealOpts', {})[m.id] || [] };
-  const optIngs = (m.ingredients || []).filter((i) => i.opt && i.foodId);
+  const optIngs = (m.ingredients || []).filter((i) => (i.opt || i.rm) && i.foodId);
+  const tok = (i) => (i.opt ? i.foodId : '-' + i.foodId);
+  const isOn = (i) => (i.opt ? rcp.opts.includes(i.foodId) : !rcp.opts.includes('-' + i.foodId));
   const optK = (i) => (i.kbju ? i.kbju : nutr(i.foodId, i.g / y));
   openSheet(`<div class="dish">
       <span class="dish__ic" style="${tileStyle(m)}">${mealPic(m)}</span>
@@ -557,7 +559,7 @@ on('openMeal', (el) => {
       <button class="iconbtn" data-a="closeSheet" aria-label="Закрыть">${ic('x')}</button>
     </div>
     <div class="rcp__nut" id="rNut"></div>
-    ${optIngs.length ? `<div class="rcp__opts">${optIngs.map((i) => `<button class="opt ${rcp.opts.includes(i.foodId) ? 'on' : ''}" data-ropt="${i.foodId}"><span class="check">${ic('check')}</span>+ ${esc(i.name || food(i.foodId)?.name)} <span class="dim">+${r0(optK(i).kcal)} ккал · Б ${r0(optK(i).p)}</span></button>`).join('')}</div>` : ''}
+    ${optIngs.length ? `<div class="rcp__opts">${optIngs.map((i) => `<button class="opt ${isOn(i) ? 'on' : ''}" data-ropt="${tok(i)}"><span class="check">${ic('check')}</span>${i.opt ? '+ ' : ''}${esc(i.name || food(i.foodId)?.name)} <span class="dim">${i.opt ? '+' : ''}${r0(optK(i).kcal)} ккал · Б ${fmt(optK(i).p)}</span></button>`).join('')}</div>` : ''}
     <div class="dish__foot">
       <button class="btn" data-a="editMeal" data-id="${m.id}" aria-label="Изменить">${ic('edit')}</button>
       <button class="btn" data-a="mealToPlan" data-id="${m.id}" aria-label="В план">${ic('cal')}</button>
@@ -581,7 +583,8 @@ on('openMeal', (el) => {
 function drawRcp() {
   const n = mealNutr(rcp.m, rcp.eat, rcp.opts);
   const tile = (v, l, cls) => `<div class="nt ${cls}"><b class="num">${r0(v)}</b><span>${l}</span></div>`;
-  $('#rNut').innerHTML = `${tile(n.kcal, 'ккал', 'k')}${tile(n.p, 'белок', 'P')}${tile(n.f, 'жиры', 'F')}${tile(n.c, 'углев.', 'C')}
+  const tile1 = (v, l, cls) => `<div class="nt ${cls}"><b class="num">${fmt(v, 1)}</b><span>${l}</span></div>`;
+  $('#rNut').innerHTML = `${tile(n.kcal, 'ккал', 'k')}${tile1(n.p, 'белок', 'P')}${tile1(n.f, 'жиры', 'F')}${tile1(n.c, 'углев.', 'C')}
     <div class="rcp__per">${rcp.eat === 1 ? '1 порция' : fmtNum(rcp.eat) + ' порц.'}${n.costKnown && n.cost ? ` · ≈ ${money(n.cost)}` : ''}</div>`;
   $('#rEat').textContent = `${fmtNum(rcp.eat)} порц.`;
 }

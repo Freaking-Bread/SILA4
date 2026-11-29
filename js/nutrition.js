@@ -65,7 +65,8 @@ export function sum(list) {
 // Ингредиенты рецепта заданы на весь рецепт (meal.yield порций); servings — сколько порций.
 // Пряности и «по вкусу» (без foodId) в КБЖУ не входят; опциональные — только если включены (opts).
 export const mealYield = (meal) => meal.yield || 1;
-export const countedIngs = (meal, opts = null) => (meal.ingredients || []).filter((i) => i.foodId && i.g && (!i.opt || opts?.includes(i.foodId)));
+// opt — по желанию (включается: id в opts), rm — входит по умолчанию, но его можно убрать ('-id' в opts)
+export const countedIngs = (meal, opts = null) => (meal.ingredients || []).filter((i) => i.foodId && i.g && (!i.opt || opts?.includes(i.foodId)) && !(i.rm && opts?.includes('-' + i.foodId)));
 // meal.kbju — точные КБЖУ на порцию (из его книги рецептов): тогда состав нужен только для цены и граммов.
 // У опционального ингредиента может быть своё i.kbju (на порцию), например пармезан +80 ккал.
 export function mealNutr(meal, servings = 1, opts = null) {
@@ -80,6 +81,10 @@ export function mealNutr(meal, servings = 1, opts = null) {
   for (const i of ings.filter((x) => x.opt)) {
     const add = i.kbju ? { kcal: i.kbju.kcal * servings, p: i.kbju.p * servings, f: i.kbju.f * servings, c: i.kbju.c * servings } : nutr(i.foodId, i.g * k);
     out.kcal += add.kcal; out.p += add.p; out.f += add.f; out.c += add.c;
+  }
+  for (const i of (meal.ingredients || []).filter((x) => x.rm && opts?.includes('-' + x.foodId))) {
+    const sub = i.kbju ? { kcal: i.kbju.kcal * servings, p: i.kbju.p * servings, f: i.kbju.f * servings, c: i.kbju.c * servings } : nutr(i.foodId, i.g * k);
+    out.kcal -= sub.kcal; out.p -= sub.p; out.f -= sub.f; out.c -= sub.c;
   }
   return out;
 }
