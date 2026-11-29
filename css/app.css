@@ -706,8 +706,11 @@ body { background: var(--bg); }
 /* «Дома»: разделы с видео */
 .t-blue { --tc: #8FB8FF; --tg1: #142E5C; --tg2: #0A1220; }
 .hsecs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
-.hsecs .hsec:last-child:nth-child(odd) { grid-column: 1 / -1; }
-@media (min-width: 900px) { .hsecs { grid-template-columns: repeat(5, 1fr); } .hsecs .hsec:last-child:nth-child(odd) { grid-column: auto; } .hsec img { width: 70px; height: 70px; } .hsec b { font-size: 24px; } }
+.hsecs .hsec:first-child { grid-column: 1 / -1; }
+@media (min-width: 900px) { .hsecs { grid-template-columns: repeat(4, 1fr); } .hsecs .hsec:first-child { grid-column: span 2; } .hsec b { font-size: 24px; } }
+.t-red  { --tc: #FF7A6B; --tg1: #4E1612; --tg2: #1A0908; }
+.t-teal { --tc: #5FF0C8; --tg1: #0D4237; --tg2: #071713; }
+.vimg { display: block; width: 100%; max-height: 520px; object-fit: contain; background: #fff; }
 .hsec { position: relative; overflow: hidden; text-align: left; min-height: 128px; padding: 16px; border-radius: 24px;
   background: linear-gradient(160deg, var(--tg1), var(--tg2)); border: 1px solid rgba(255,255,255,.06); transition: transform .15s var(--ease); }
 .hsec:active { transform: scale(.97); }
@@ -725,3 +728,18 @@ body { background: var(--bg); }
 .vcard video { display: block; width: 100%; aspect-ratio: 16/9; background: #000; object-fit: contain; }
 .vcard__b { display: flex; align-items: center; gap: 10px; padding: 12px 14px; }
 .vcard__b b { font-size: 15.5px; }
+
+/* «Мужское здоровье» */
+.men { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(210px, 1fr); gap: 10px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.men::-webkit-scrollbar { display: none; }
+.menc { position: relative; padding: 14px; border-radius: 24px; background: radial-gradient(120% 120% at 100% 0%, #26292F, #121316 70%); border: 1px solid var(--line); }
+.menc img { position: absolute; right: 8px; top: 8px; width: 58px; height: 58px; object-fit: contain; filter: drop-shadow(0 8px 12px rgba(0,0,0,.45)); }
+.menc__t { font-family: var(--fontK); text-transform: uppercase; font-size: 22px; line-height: 1; margin-top: 6px; max-width: 70%; }
+.menc__k { font-size: 12px; color: var(--t3); margin-top: 8px; max-width: 75%; line-height: 1.35; }
+.menc__u { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.menc__u .chip { padding: 7px 11px; font-size: 13px; }
+.menc__u .chip span { color: var(--food); font-weight: 800; font-size: 12px; }
+.menc__u .chip:active { background: var(--food); color: #1A0D00; }
+@media (min-width: 900px) { .men { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); } }
+.hsec b { overflow-wrap: anywhere; }
+.hsec b, .hsec span { position: relative; z-index: 1; text-shadow: 0 2px 10px rgba(0,0,0,.5); }

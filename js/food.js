@@ -94,7 +94,7 @@ function entryRow(e) {
   const m = mealOf(e);
   return `<div class="li tap" data-a="editEntry" data-id="${e.id}" role="button">${m ? mealThumb(m) : `<span class="thumb food-dot">${ic(e.ref?.type === 'food' ? 'leaf' : 'food')}</span>`}
     <div class="li__main"><div class="li__t ellipsis">${esc(e.name)} ${e.est ? '<span class="pill est">≈ оценка</span>' : ''}</div>
-      <div class="li__s">${e.servings ? fmtNum(e.servings) + ' порц.' : e.g ? r0(e.g) + ' г' : ''} · ${macroLine(e)}</div></div>
+      <div class="li__s">${e.servings ? fmtNum(e.servings) + ' порц.' : e.label ? esc(e.label) + ' · ' + r0(e.g) + ' г' : e.g ? r0(e.g) + ' г' : ''} · ${macroLine(e)}</div></div>
     <div class="li__r"><b>${r0(e.kcal)}</b><div class="dim small">${e.cost != null ? money(e.cost, e.cur) : ''}</div></div>
   </div>`;
 }
@@ -493,6 +493,28 @@ export const mealThumb = (m, cls = '') => `<span class="thumb ${cls}" style="${t
 const mealOf = (e) => (e?.ref?.type === 'meal' ? get('meals', e.ref.id) : null);
 const blocked = (m) => isExcluded({ kind: 'meal', meal: m, ingredients: countedIngs(m), name: m.name });
 
+// «Мужское здоровье»: продукты с готовыми порциями — одно нажатие записывает в дневник
+const MEN = [
+  { id: 'beet', ic: 'beet', units: [['½ шт', 75], ['1 шт', 150], ['100 г', 100]] },
+  { id: 'garlic', ic: 'garlic', units: [['1 зубчик', 5], ['2 зубчика', 10], ['3 зубчика', 15]] },
+  { id: 'banana', ic: 'banana', units: [['1 шт', 120], ['2 шт', 240]] },
+  { id: 'egg', ic: 'egg', units: [['2 шт', 110], ['3 шт', 165], ['4 шт', 220]] },
+  { id: 'pomegranate', ic: 'pomegranate', units: [['½ граната', 75], ['1 гранат', 150], ['стакан зёрен', 170]] },
+];
+function menView() {
+  return `<div class="sec" style="margin-top:18px"><h2>Мужское здоровье</h2></div>
+    <div class="men">${MEN.filter((x) => food(x.id)).map((x) => { const f = food(x.id); const n0 = nutr(x.id, x.units[0][1]); return `<div class="menc">
+      <img src="img/dish/${x.ic}.webp" alt="">
+      <div class="menc__t">${esc(f.name.replace(' (зёрна)', ''))}</div>
+      <div class="menc__k">100 г: ${f.kcal} ккал · Б ${fmt(f.p)} · Ж ${fmt(f.f)} · У ${fmt(f.c)}</div>
+      <div class="menc__u">${x.units.map(([l, g]) => `<button class="chip" data-a="menLog" data-id="${x.id}" data-g="${g}" data-l="${esc(l)}">${esc(l)}<span>${r0(nutr(x.id, g).kcal)}</span></button>`).join('')}</div>
+    </div>`; }).join('')}</div>`;
+}
+on('menLog', (el) => {
+  const rec = logEntry(today(), { ...entryFromFood(el.dataset.id, +el.dataset.g, { src: 'men' }), label: el.dataset.l });
+  render(); toast(`${food(el.dataset.id).name.replace(' (зёрна)', '')}, ${el.dataset.l} — в дневнике`, () => { del('diary', rec.id); render(); });
+});
+
 function mealsView() {
   const q = normQ(mealsQ);
   const all = live('meals').filter((m) => !q || normQ(m.name).includes(q) || (m.ingredients || []).some((i) => normQ(i.name || food(i.foodId)?.name).includes(q)))
@@ -507,6 +529,7 @@ function mealsView() {
       <input class="input grow" id="mealsQ" placeholder="Найти блюдо или продукт" value="${esc(mealsQ)}" autocomplete="off">
       <button class="btn food" data-a="editMeal" aria-label="Новое блюдо">${ic('plus')}</button>
     </div>
+    ${q ? '' : menView()}
     ${sec('Мои блюда', mine)}${sec('Кафе и фастфуд', outList)}${sec('Попробовать', tryList)}${sec(`Не для ${city() === 'rome' ? 'Рима' : 'Караганды'}`, off, 'dimmed')}
     ${all.length ? '' : '<div class="empty">Ничего не нашлось</div>'}
   </div>`;

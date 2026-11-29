@@ -581,28 +581,31 @@ on('dailyPush', () => {
 });
 on('dailyToggle', (el) => { const r = dailyRec(today()); put('daily', { ...r, [el.dataset.k]: !r[el.dataset.k] }, 'daily'); render(); });
 
-// Разделы домашних тренировок: видео лежат в video/<id>/ и работают без интернета
+// Разделы домашних тренировок: файлы лежат в media/<id>/ и работают без интернета
 const HOME_SECS = [
+  { id: 'Fullbody', name: 'Общее состояние', ic: 'img/ui/cartwheel.webp', c: 'lime' },
+  { id: 'Fat burn', name: 'Жиросжигание', ic: 'img/ui/fire.webp', c: 'red' },
   { id: 'press', name: 'Пресс', ic: 'img/dish/chocolate_bar.webp', c: 'orange' },
-  { id: 'pfm', name: 'PFM', sub: 'мышцы тазового дна', ic: 'img/ui/lotus.webp', c: 'violet' },
   { id: 'back', name: 'Спина', ic: 'img/ui/bone.webp', c: 'cyan' },
-  { id: 'neck', name: 'Шея', ic: 'img/ui/giraffe.webp', c: 'lime' },
+  { id: 'neck', name: 'Шея', ic: 'img/ui/giraffe.webp', c: 'teal' },
+  { id: 'pfm', name: 'PFM', sub: 'мышцы тазового дна', ic: 'img/ui/lotus.webp', c: 'violet' },
   { id: 'breath', name: 'Дыхание', ic: 'img/ui/lungs.webp', c: 'blue' },
 ];
-const secCount = (n) => (n ? `${n} видео` : 'пока пусто');
+const vidN = (list) => list.filter((v) => v.kind !== 'image').length, imgN = (list) => list.filter((v) => v.kind === 'image').length;
+const secCount = (list) => [vidN(list) && `${vidN(list)} видео`, imgN(list) && `${imgN(list)} ${imgN(list) === 1 ? 'схема' : imgN(list) < 5 ? 'схемы' : 'схем'}`].filter(Boolean).join(' · ') || 'пока пусто';
 function offlineLine() {
   const all = HOME_SECS.reduce((t, x) => t + videosOf(x.id).length, 0);
   if (!all) return '';
   if (vstate.busy) return `<div class="vsync"><span class="vsync__bar"><i style="width:${Math.round(vstate.done / Math.max(1, vstate.total) * 100)}%"></i></span>Скачиваю видео для офлайна: ${vstate.done} из ${vstate.total}</div>`;
   const ok = vstate.cached.size;
-  return `<div class="vsync ${ok >= all ? 'ok' : ''}">${ic(ok >= all ? 'check' : 'cloud')}${ok >= all ? `Все видео доступны без интернета · ${fmt(totalMB(), 0)} МБ` : `Без интернета доступно ${ok} из ${all} видео`}${vstate.error && !vstate.busy ? ' · ' + esc(vstate.error) : ''}</div>`;
+  return `<div class="vsync ${ok >= all ? 'ok' : ''}">${ic(ok >= all ? 'check' : 'cloud')}${ok >= all ? `Всё доступно без интернета · ${fmt(totalMB(), 0)} МБ` : `Без интернета доступно ${ok} из ${all} видео`}${vstate.error && !vstate.busy ? ' · ' + esc(vstate.error) : ''}</div>`;
 }
 function homeView() {
   const list = live('homePrograms');
   return `<div class="page">
     ${dailyCard()}
     <div class="sec"><h2>Тренировки дома</h2></div>
-    <div class="hsecs">${HOME_SECS.map((x) => { const n = videosOf(x.id).length; return `<button class="hsec t-${x.c}" data-a="homeSec" data-sec="${x.id}">
+    <div class="hsecs">${HOME_SECS.map((x) => { const n = videosOf(x.id); return `<button class="hsec t-${x.c}" data-a="homeSec" data-sec="${x.id}">
       <img src="${x.ic}" alt=""><b>${esc(x.name)}</b><span>${x.sub ? esc(x.sub) + ' · ' : ''}${secCount(n)}</span></button>`; }).join('')}</div>
     ${offlineLine()}
     ${list.length ? `<div class="sec"><h2>Свои программы</h2></div><div class="grid">${list.map((h) => `<div class="card">
@@ -620,15 +623,15 @@ function homeSecView(id) {
     <div class="row between" style="margin-bottom:12px"><button class="btn sm ghost" data-a="back">${ic('left')}Назад</button></div>
     <section class="hero2 t-${x.c}" style="min-height:0">
       <div class="hero2__txt"><div class="kicker">Дома</div><h1>${esc(x.name)}</h1>${x.sub ? `<div class="focus">${esc(x.sub)}</div>` : ''}
-        <div class="hero2__meta"><span>${secCount(vids.length)}</span>${vids.length ? `<span>${fmt(totalMB(vids), 0)} МБ</span>` : ''}</div></div>
+        <div class="hero2__meta"><span>${secCount(vids)}</span>${totalMB(vids) >= 1 ? `<span>${fmt(totalMB(vids), 0)} МБ</span>` : ''}</div></div>
       <img class="hero2__ic" src="${x.ic}" alt="" style="width:120px;top:14px;bottom:auto;right:6px">
     </section>
     ${vids.length ? `<div class="vlist">${vids.map((v) => { const done = rec['v_' + v.id]; return `<article class="vcard">
-      <video controls playsinline preload="metadata" src="${esc(v.src)}#t=0.1" data-vid="${esc(v.id)}"></video>
+      ${v.kind === 'image' ? `<a href="${esc(v.src)}" target="_blank" rel="noopener"><img class="vimg" src="${esc(v.src)}" alt="${esc(v.title)}" loading="lazy"></a>` : `<video controls playsinline preload="metadata" src="${esc(v.src)}#t=0.1" data-vid="${esc(v.id)}"></video>`}
       <div class="vcard__b"><div class="grow"><b>${esc(v.title)}</b><div class="muted small"><span data-dur="${esc(v.id)}"></span>${vstate.cached.has(v.id) ? ' · без интернета' : ''}</div></div>
         <button class="btn sm ${done ? 'pri' : ''}" data-a="vidDone" data-id="${esc(v.id)}">${ic('check')}${done ? 'Сделано' : 'Сделал'}</button></div>
     </article>`; }).join('')}</div>`
-    : `<div class="empty">${ic('play')}<div>Видео появятся здесь, когда ты добавишь их в папку video/${x.id}</div></div>`}
+    : `<div class="empty">${ic('play')}<div>Видео появятся здесь, когда ты добавишь их в папку media/${x.id}</div></div>`}
   </div>`;
 }
 on('homeSec', (el) => openRoute({ name: 'homesec', sec: el.dataset.sec }));

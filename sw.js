@@ -1,5 +1,5 @@
 // Service worker: офлайн-режим. Оболочка и картинки — из кэша (мгновенно), обновление — в фоне.
-const CACHE = 'sila4-v27';
+const CACHE = 'sila4-v30';
 const SHELL = [
  "./",
  "index.html",
@@ -100,6 +100,7 @@ const SHELL = [
  "img/ex/treadmill-1.webp",
  "img/dish/bacon.webp",
  "img/dish/banana.webp",
+ "img/dish/beet.webp",
  "img/dish/bento_box.webp",
  "img/dish/bowl_with_spoon.webp",
  "img/dish/broccoli.webp",
@@ -117,6 +118,7 @@ const SHELL = [
  "img/dish/flatbread.webp",
  "img/dish/fondue.webp",
  "img/dish/french_fries.webp",
+ "img/dish/garlic.webp",
  "img/dish/glass_of_milk.webp",
  "img/dish/green_salad.webp",
  "img/dish/hamburger.webp",
@@ -125,6 +127,7 @@ const SHELL = [
  "img/dish/pancakes.webp",
  "img/dish/pineapple.webp",
  "img/dish/pizza.webp",
+ "img/dish/pomegranate.webp",
  "img/dish/poultry_leg.webp",
  "img/dish/sandwich.webp",
  "img/dish/shallow_pan_of_food.webp",
@@ -136,12 +139,15 @@ const SHELL = [
  "img/ui/biceps.webp",
  "img/ui/bone.webp",
  "img/ui/calendar.webp",
+ "img/ui/cartwheel.webp",
+ "img/ui/fire.webp",
  "img/ui/giraffe.webp",
  "img/ui/house.webp",
  "img/ui/leg.webp",
  "img/ui/lifter.webp",
  "img/ui/lotus.webp",
  "img/ui/lungs.webp",
+ "img/ui/man.webp",
  "img/ui/trophy.webp",
  "img/ui/wind.webp"
 ];
@@ -176,7 +182,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return; // GitHub, Gemini, Open Food Facts — только сеть
-  if (url.pathname.includes('/video/')) { e.respondWith(videoResponse(req, url)); return; }
+  if (url.pathname.includes('/media/')) { e.respondWith(videoResponse(req, url)); return; }
   e.respondWith(caches.open(CACHE).then(async (cache) => {
     const key = url.pathname.endsWith('/') ? req : new Request(url.origin + url.pathname);
     const cached = await cache.match(key, { ignoreSearch: true });

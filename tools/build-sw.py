@@ -3,20 +3,21 @@
 import os, re, json
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# Видео домашних тренировок: video/<раздел>/<файл>.mp4 → js/videos.js.
+# Медиа домашних тренировок: media/<раздел>/<видео или картинка> → js/videos.js.
 # В кэш оболочки они не попадают: приложение само скачивает их в отдельный кэш «sila4-video».
 vids = []
-vroot = os.path.join(root, 'video')
+vroot = os.path.join(root, 'media')
 for sec in (sorted(os.listdir(vroot)) if os.path.isdir(vroot) else []):
     d = os.path.join(vroot, sec)
     if not os.path.isdir(d): continue
     for f in sorted(os.listdir(d)):
-        if not re.search(r'\.(mp4|m4v|mov|webm)$', f, re.I): continue
+        kind = 'video' if re.search(r'\.(mp4|m4v|mov|webm)$', f, re.I) else 'image' if re.search(r'\.(png|jpe?g|webp|gif)$', f, re.I) else None
+        if not kind: continue
         title = re.sub(r'^\d+[\s._-]*', '', os.path.splitext(f)[0]).replace('_', ' ').strip() or f
-        vids.append({'id': sec + '/' + f, 'sec': sec, 'title': title[:1].upper() + title[1:], 'src': 'video/' + sec + '/' + f,
+        vids.append({'id': sec + '/' + f, 'sec': sec, 'title': title[:1].upper() + title[1:], 'kind': kind, 'src': 'media/' + sec + '/' + f,
                      'size': os.path.getsize(os.path.join(d, f)), 'v': int(os.path.getmtime(os.path.join(d, f)))})
 with open(os.path.join(root, 'js', 'videos.js'), 'w', encoding='utf8') as fh:
-    fh.write('// Создаётся автоматически командой python tools/build-sw.py из папки video/<раздел>/. Руками не править.\n')
+    fh.write('// Создаётся автоматически командой python tools/build-sw.py из папки media/<раздел>/. Руками не править.\n')
     fh.write('export const VIDEOS = ' + json.dumps(vids, ensure_ascii=False, indent=1) + ';\n')
 
 files = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'fonts/KULAG-Regular.otf', 'icons/favicon-64.png', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'img/program.jpg']
