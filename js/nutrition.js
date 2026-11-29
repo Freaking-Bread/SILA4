@@ -11,6 +11,8 @@ export const city = () => (state.profile.city === 'rome' ? 'rome' : 'karaganda')
 export const CITIES = { rome: { name: 'Рим', cur: 'EUR' }, karaganda: { name: 'Караганда', cur: 'KZT' } };
 export const cur = () => CITIES[city()].cur;
 const inCity = (r) => !r.city || r.city === city();
+// Деньги временно скрыты: цены будут пересчитаны позже. Вернуть — поставить true.
+export const SHOW_MONEY = false;
 export const curSign = (c = cur()) => (c === 'EUR' ? '€' : '₸');
 export const money = (v, c = cur()) => v == null || isNaN(v) ? '—' : c === 'EUR' ? v.toFixed(2) + ' €' : Math.round(v).toLocaleString('ru-RU') + ' ₸';
 export const r0 = (x) => Math.round(x || 0);
@@ -385,7 +387,7 @@ export function recommend({ date = today(), rem = null, n = 6, exclude = [], inc
       if (have === 1) reasons.push('всё есть дома'); else if (have >= 0.5) reasons.push('почти всё есть дома');
     } else if (pantry.has(c.id)) { score += 0.45; reasons.push('есть дома'); }
     // цена
-    const cost = best.x.cost;
+    const cost = SHOW_MONEY ? best.x.cost : null;
     if (cost != null && best.x.p > 3) {
       const perP = cost / best.x.p;
       const cheapRef = c0 === 'EUR' ? 0.06 : 25; // «нормальная» цена грамма белка

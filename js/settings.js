@@ -1,6 +1,6 @@
 // Настройки: профиль и цели, предпочтения в еде, ИИ, синхронизация, импорт/экспорт JSON.
 import { state, setObj, local, snapshot, mergeInto, put, uid, live } from './db.js';
-import { targets, allFoods, food, cur } from './nutrition.js';
+import { targets, allFoods, food, cur, SHOW_MONEY } from './nutrition.js';
 import { aiKey, testKey } from './ai.js';
 import { syncCfg, syncNow, checkRepo, syncStatus } from './sync.js';
 import { render } from './nav.js';
@@ -30,9 +30,9 @@ export function settingsSheet(section) {
     <label class="field"><span>Не ем (через запятую)</span><input class="input" data-pr="excluded" value="${esc((pr.excluded || []).join(', '))}" placeholder="рыба, грибы, лук"></label>
     <label class="field" style="margin-top:10px"><span>Аллергии</span><input class="input" data-pr="allergies" value="${esc((pr.allergies || []).join(', '))}"></label>
     <div class="grid2" style="margin-top:10px">
-      <label class="field"><span>Бюджет в день, ₸</span><input class="input" inputmode="numeric" data-pb="KZT" value="${pr.budgetDay?.KZT ?? ''}"></label>
+      ${SHOW_MONEY ? `<label class="field"><span>Бюджет в день, ₸</span><input class="input" inputmode="numeric" data-pb="KZT" value="${pr.budgetDay?.KZT ?? ''}"></label>
       <label class="field"><span>Бюджет в день, €</span><input class="input" inputmode="decimal" data-pb="EUR" value="${pr.budgetDay?.EUR ?? ''}"></label>
-      <label class="field"><span>Предел в день, €</span><input class="input" inputmode="decimal" data-pbm="EUR" value="${pr.budgetMax?.EUR ?? ''}"></label>
+      <label class="field"><span>Предел в день, €</span><input class="input" inputmode="decimal" data-pbm="EUR" value="${pr.budgetMax?.EUR ?? ''}"></label>` : ''}
       <label class="field"><span>Готовить максимум, мин</span><input class="input" inputmode="numeric" data-pr="maxPrep" value="${pr.maxPrep ?? 30}"></label>
     </div>
 

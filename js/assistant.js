@@ -5,7 +5,7 @@ import { parseFoods, intents, norm } from './parse.js';
 import {
   food, nutr, sum, targets, remaining, today, recommend, combos, cheapProtein, allFoods, r0, money, cur,
   dayEntries, mealNutr, planDay, planFor, addDays, unitLabel, recentEntries, city,
-  foodPref, isExcluded, budget, prefScores, priceOf, countedIngs,
+  foodPref, isExcluded, budget, prefScores, priceOf, countedIngs, SHOW_MONEY,
 } from './nutrition.js';
 import { generate, aiEnabled } from './ai.js';
 
@@ -49,7 +49,7 @@ function ctxSummary() {
     план_на_завтра: planFor(tomorrow).map((p) => get('meals', p.mealId)?.name).filter(Boolean),
     город: city() === 'rome' ? 'Рим (цены в евро)' : 'Караганда (цены в тенге)',
     техника_на_кухне: eq ? eq.join(', ') : 'любая',
-    бюджет_в_день: bd.soft == null ? 'не ограничен' : `${money(bd.soft)}, в исключительных случаях до ${money(bd.hard ?? bd.soft)}`,
+    бюджет_в_день: !SHOW_MONEY ? 'не учитывать' : bd.soft == null ? 'не ограничен' : `${money(bd.soft)}, в исключительных случаях до ${money(bd.hard ?? bd.soft)}`,
     ЖЁСТКО_НЕЛЬЗЯ: [...(state.prefs.excluded || []), ...(state.prefs.allergies || [])],
     НЕ_ЕСТ: Object.entries(state.prefs.foods || {}).filter(([, v]) => v.s === 'avoid').map(([id]) => food(id)?.name).filter(Boolean),
     не_пробовал_не_предлагать: Object.entries(state.prefs.foods || {}).filter(([, v]) => v.s === 'unknown').map(([id]) => food(id)?.name).filter(Boolean),
@@ -57,7 +57,7 @@ function ctxSummary() {
     правила_вкуса: state.prefs.rules || [],
     приоритеты_по_порядку: state.prefs.ranking || [],
     его_блюда: cityMeals().filter((m) => !isExcluded({ kind: 'meal', meal: m, ingredients: countedIngs(m), name: m.name }))
-      .map((m) => { const n = mealNutr(m); return `${m.id}: ${m.name} — 1 порция ${r0(n.kcal)} ккал, Б${r0(n.p)} Ж${r0(n.f)} У${r0(n.c)}${n.costKnown && n.cost ? ', ' + money(n.cost) : ''}${m.out ? ' (кафе/доставка)' : ''}${m.status === 'liked' ? ' (любимое)' : m.status === 'suggested' ? ' (ещё не пробовал)' : ''}`; }),
+      .map((m) => { const n = mealNutr(m); return `${m.id}: ${m.name} — 1 порция ${r0(n.kcal)} ккал, Б${r0(n.p)} Ж${r0(n.f)} У${r0(n.c)}${SHOW_MONEY && n.costKnown && n.cost ? ', ' + money(n.cost) : ''}${m.out ? ' (кафе/доставка)' : ''}${m.status === 'liked' ? ' (любимое)' : m.status === 'suggested' ? ' (ещё не пробовал)' : ''}`; }),
     нравится_по_истории: fb.filter(([, v]) => v > 0.5).slice(0, 10).map(([k]) => keyName(k)).filter(Boolean),
     отказывался: fb.filter(([, v]) => v < -0.5).slice(-10).map(([k]) => keyName(k)).filter(Boolean),
     ел_последние_дни: recentEntries(12).map((e) => `${e.name} (${e.date})`),
@@ -69,7 +69,7 @@ function ctxSummary() {
 function catalog() {
   return allFoods().filter((f) => foodAllowed(f.id)).map((f) => {
     const pr = priceOf(f); const tag = foodTag(f.id);
-    return `${f.id}: ${f.name} — 100 г: ${f.kcal} ккал, Б${f.p} Ж${f.f} У${f.c}; «${f.unit}» = ${f.unitG} г${pr != null ? `; ${money(pr)}/кг` : ''}${tag ? ` [${tag}]` : ''}`;
+    return `${f.id}: ${f.name} — 100 г: ${f.kcal} ккал, Б${f.p} Ж${f.f} У${f.c}; «${f.unit}» = ${f.unitG} г${SHOW_MONEY && pr != null ? `; ${money(pr)}/кг` : ''}${tag ? ` [${tag}]` : ''}`;
   }).join('\n');
 }
 

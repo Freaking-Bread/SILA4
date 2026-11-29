@@ -1,7 +1,7 @@
 // SILA4 — точка входа: загрузка данных, навигация, делегирование событий, офлайн и синхронизация.
 import { load, onChange, state, setObj } from './db.js';
 import { SEED_MEALS } from './foods.js';
-import { ensureSeeds } from './nutrition.js';
+import { ensureSeeds, SHOW_MONEY } from './nutrition.js';
 import { ui, setRender, go } from './nav.js';
 import { actions, closeSheet, sheetOpen, ic, $ } from './ui.js';
 import { renderFit, FIT_SUBS, onSetInput, onSessDateChange, onHistEx, resumeTimerTick } from './fit.js';
@@ -19,7 +19,7 @@ function render(opts = {}) {
   const subs = fit ? FIT_SUBS : FOOD_SUBS;
   const cur = ui.sub[ui.tab];
   subnav.hidden = !!ui.route;
-  const cityTabs = fit ? '' : `<div class="seg citytabs">${[['rome', 'Рим €'], ['karaganda', 'Караганда ₸']].map(([k, l]) => `<button class="${(state.profile.city === 'rome' ? 'rome' : 'karaganda') === k ? 'on' : ''}" data-a="city" data-city="${k}">${l}</button>`).join('')}</div>`;
+  const cityTabs = fit ? '' : `<div class="seg citytabs">${[['rome', SHOW_MONEY ? 'Рим €' : 'Рим'], ['karaganda', SHOW_MONEY ? 'Караганда ₸' : 'Караганда']].map(([k, l]) => `<button class="${(state.profile.city === 'rome' ? 'rome' : 'karaganda') === k ? 'on' : ''}" data-a="city" data-city="${k}">${l}</button>`).join('')}</div>`;
   subnav.innerHTML = cityTabs + subs.map(([k, label, icon]) => `<button class="chip ${k === cur ? 'on' : ''}" data-a="sub" data-tab="${ui.tab}" data-sub="${k}">${ic(icon)}${label}</button>`).join('');
   const html = fit ? renderFit() : renderFood();
   view.innerHTML = html;

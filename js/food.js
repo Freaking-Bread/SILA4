@@ -1,7 +1,7 @@
 // Раздел «Похавать»: дневник, ассистент, блюда, план на неделю, кладовая и покупки, продукты.
 import { state, live, get, put, del, uid, photos, local, setObj } from './db.js';
 import {
-  cur, curSign, money, r0, today, addDays, isoDate, allFoods, food, nutr, sum, mealNutr, mealYield, countedIngs, adjCount, dayEntries, dayTotals,
+  cur, curSign, money, SHOW_MONEY, r0, today, addDays, isoDate, allFoods, food, nutr, sum, mealNutr, mealYield, countedIngs, adjCount, dayEntries, dayTotals,
   entryFromFood, entryFromMeal, logEntry, recentEntries, targets, remaining, weightTrend, weightSeries,
   learn, recommend, combos, planFor, planDay, swapOptions, planTotals, shoppingFromPlan, cheapProtein, unitLabel, fmtNum, priceOf,
   city, budget, foodBadge, foodPref, isExcluded,
@@ -69,7 +69,7 @@ function diaryView() {
         <div>${mbar('Белок', tot.p, t.p, 'var(--p)')}${mbar('Жиры', tot.f, t.f, 'var(--f)')}${mbar('Углеводы', tot.c, t.c, 'var(--c)')}</div></div>
       <div class="row between wrap" style="margin-top:14px;gap:8px">
         <span class="pill acc" style="background:rgba(255,159,67,.14);color:var(--food)">${t.mode === 'cut' ? 'Снижение веса' : 'Поддержание'} · ${r0(t.kcal)} ккал</span>
-        <span class="muted small num">${ic('flame')} ${r0(tot.kcal)} ккал · <span style="color:${costCls}">${money(tot.cost)}</span>${bd.soft != null ? ' из ' + money(bd.soft) : ''}${bd.hard != null && tot.cost > bd.soft ? ' · предел ' + money(bd.hard) : ''}</span>
+        <span class="muted small num">${ic('flame')} ${r0(tot.kcal)} ккал${SHOW_MONEY ? ` · <span style="color:${costCls}">${money(tot.cost)}</span>${bd.soft != null ? ' из ' + money(bd.soft) : ''}${bd.hard != null && tot.cost > bd.soft ? ' · предел ' + money(bd.hard) : ''}` : ''}</span>
       </div>
     </section>
     ${t.needsProfile ? `<button class="card row" style="width:100%;text-align:left;margin-top:12px" data-a="settings" data-sec="profile"><span class="ind same">${ic('info')}</span><div class="grow"><b>Возраст и рост</b><div class="muted small">для точной нормы калорий</div></div>${ic('right')}</button>` : ''}
@@ -95,14 +95,14 @@ function entryRow(e) {
   return `<div class="li tap" data-a="editEntry" data-id="${e.id}" role="button">${m ? mealThumb(m) : `<span class="thumb food-dot">${ic(e.ref?.type === 'food' ? 'leaf' : 'food')}</span>`}
     <div class="li__main"><div class="li__t ellipsis">${esc(e.name)} ${e.est ? '<span class="pill est">≈ оценка</span>' : ''}</div>
       <div class="li__s">${e.servings ? fmtNum(e.servings) + ' порц.' : e.label ? esc(e.label) + ' · ' + r0(e.g) + ' г' : e.g ? r0(e.g) + ' г' : ''} · ${macroLine(e)}</div></div>
-    <div class="li__r"><b>${r0(e.kcal)}</b><div class="dim small">${e.cost != null ? money(e.cost, e.cur) : ''}</div></div>
+    <div class="li__r"><b>${r0(e.kcal)}</b><div class="dim small">${SHOW_MONEY && e.cost != null ? money(e.cost, e.cur) : ''}</div></div>
   </div>`;
 }
 
 function recCard(c, i) {
   return `<div class="rec">${c.meal ? mealThumb(c.meal) : ''}
     <div class="grow"><div class="li__t">${esc(c.name)}</div>
-      <div class="li__s">${esc(c.n.label)} · ${r0(c.n.kcal)} ккал · ${macroLine(c.n)}${c.n.cost != null ? ' · ' + money(c.n.cost) : ''}</div>
+      <div class="li__s">${esc(c.n.label)} · ${r0(c.n.kcal)} ккал · ${macroLine(c.n)}${SHOW_MONEY && c.n.cost != null ? ' · ' + money(c.n.cost) : ''}</div>
       ${c.reasons.length ? `<div class="rec__why">${c.reasons.slice(0, 3).map((r) => `<span class="pill">${esc(r)}</span>`).join('')}</div>` : ''}</div>
     <div class="rec__acts"><button class="iconbtn" data-a="recNo" data-key="${c.key}" aria-label="Не хочу">${ic('x')}</button><button class="btn sm food" data-a="recYes" data-i="${i}" data-key="${c.key}" data-scale="${c.scale}">Съел</button></div>
   </div>`;
@@ -133,7 +133,7 @@ on('combos', () => {
     ${list.length ? list.map((cb, i) => `<div class="card" style="margin-top:${i ? 10 : 0}px">
       ${cb.parts.map((p) => `<div class="row between" style="padding:4px 0"><span>${esc(p.name)} <span class="dim small">${esc(p.n.label)}</span></span><span class="num">${r0(p.n.kcal)} ккал</span></div>`).join('')}
       <div class="hr" style="margin:8px 0"></div>
-      <div class="row between"><span>${macroLine(cb.tot)}</span><b class="num">${r0(cb.tot.kcal)} ккал${cb.tot.costKnown ? ' · ' + money(cb.tot.cost) : ''}</b></div>
+      <div class="row between"><span>${macroLine(cb.tot)}</span><b class="num">${r0(cb.tot.kcal)} ккал${SHOW_MONEY && cb.tot.costKnown ? ' · ' + money(cb.tot.cost) : ''}</b></div>
       <button class="btn food block" style="margin-top:10px" data-a="logCombo" data-i="${i}">${ic('check')}Записать всё</button></div>`).join('')
     : '<div class="empty">Норма на сегодня уже закрыта</div>'}`);
   lastCombos = list;
@@ -200,7 +200,7 @@ function portionEditor(p) {
 function portionOut() {
   const out = $('#pOut'); if (!out) return;
   const n = portion.meal ? mealNutr(portion.meal, portion.servings, portion.opts) : nutr(portion.food.id, portion.g);
-  out.innerHTML = `<div class="row between"><b style="font:800 24px var(--fontD)" class="num">${r0(n.kcal)} <span class="muted" style="font-size:14px">ккал</span></b><span class="num">${n.cost != null && (n.costKnown ?? true) ? money(n.cost) : ''}</span></div><div style="margin-top:4px">${macroLine(n)}</div>`;
+  out.innerHTML = `<div class="row between"><b style="font:800 24px var(--fontD)" class="num">${r0(n.kcal)} <span class="muted" style="font-size:14px">ккал</span></b><span class="num">${SHOW_MONEY && n.cost != null && (n.costKnown ?? true) ? money(n.cost) : ''}</span></div><div style="margin-top:4px">${macroLine(n)}</div>`;
 }
 function mountPortion(sheet) {
   portionOut();
@@ -249,7 +249,7 @@ function drawAddResults(q) {
     box.innerHTML = `<div class="stack" style="margin-top:10px">
       <label class="field"><span>Название</span><input class="input" id="cName" value="${esc(q)}"></label>
       <div class="grid2">${[['kcal', 'Ккал'], ['p', 'Белок, г'], ['f', 'Жиры, г'], ['c', 'Углеводы, г']].map(([k, l]) => `<label class="field"><span>${l}</span><input class="input" inputmode="decimal" id="c_${k}"></label>`).join('')}</div>
-      <label class="field"><span>Стоимость, ${curSign()}</span><input class="input" inputmode="decimal" id="c_cost"></label>
+      ${SHOW_MONEY ? `<label class="field"><span>Стоимость, ${curSign()}</span><input class="input" inputmode="decimal" id="c_cost"></label>` : ''}
       <button class="btn food block" data-a="addCustom">${ic('plus')}Записать</button></div>`;
     return;
   }
@@ -275,12 +275,12 @@ on('addCustom', () => {
   const v = (k) => parseFloat(($('#c_' + k).value || '').replace(',', '.')) || 0;
   const name = $('#cName').value.trim();
   if (!name || !v('kcal')) { toast('Нужны название и калории'); return; }
-  logEntry(diaryDate, { name, kcal: v('kcal'), p: v('p'), f: v('f'), c: v('c'), cost: v('cost') || null, cur: cur(), src: 'manual' });
+  logEntry(diaryDate, { name, kcal: v('kcal'), p: v('p'), f: v('f'), c: v('c'), cost: SHOW_MONEY ? (v('cost') || null) : null, cur: cur(), src: 'manual' });
   closeSheet(); render(); toast('Добавлено');
 });
 
 // ================= АССИСТЕНТ =================
-const SUGGEST = ['Что мне ещё съесть сегодня?', 'Сколько осталось?', 'План на завтра', 'Дешёвый белок', 'Что приготовить из того, что есть?'];
+const SUGGEST = ['Что мне ещё съесть сегодня?', 'Сколько осталось?', 'План на завтра', ...(SHOW_MONEY ? ['Дешёвый белок'] : []), 'Что приготовить из того, что есть?'];
 function chatView() {
   const msgs = live('chat').sort((a, b) => a.t - b.t).slice(-60);
   return `<div class="page">
@@ -311,11 +311,11 @@ function msgView(m) {
         <input class="input num" inputmode="decimal" value="${it.mealId ? fmtNum(it.g) : r0(it.g)}" data-chatg="${i}" data-mid="${m.id}" ${m.logged ? 'disabled' : ''}><span class="dim small">${it.mealId ? 'порц.' : 'г'}</span></div>`).join('')}
       <div class="msg__item" style="justify-content:space-between"><b class="num" data-tot="${m.id}">${totLine(m)}</b>
         ${m.logged ? `<span class="pill up">${ic('check')}${m.planDate ? 'в плане' : 'в дневнике'}</span>` : `<button class="btn sm food" data-a="chatLog" data-mid="${m.id}">${ic('plus')}${m.planDate ? 'В план на завтра' : 'В дневник'}</button>`}</div></div>` : ''}
-    ${m.suggest?.length ? `<div class="msg__items">${m.suggest.map((c, i) => `<div class="msg__item"><div class="grow"><div>${esc(c.name)} <span class="dim small">${esc(c.label)}</span></div><div class="macros">${r0(c.kcal)} ккал · Б ${r0(c.p)}${c.cost != null ? ' · ' + money(c.cost) : ''}</div></div>
+    ${m.suggest?.length ? `<div class="msg__items">${m.suggest.map((c, i) => `<div class="msg__item"><div class="grow"><div>${esc(c.name)} <span class="dim small">${esc(c.label)}</span></div><div class="macros">${r0(c.kcal)} ккал · Б ${r0(c.p)}${SHOW_MONEY && c.cost != null ? ' · ' + money(c.cost) : ''}</div></div>
         ${m.planDate && c.kind !== 'meal' ? '' : `<button class="btn sm" data-a="chatSugLog" data-mid="${m.id}" data-i="${i}">${m.planDate ? 'В план' : 'Съел'}</button>`}</div>`).join('')}</div>` : ''}
     ${m.dishes?.length ? `<div class="dishes">${m.dishes.map((d, i) => `<div class="aidish">
       <div class="aidish__h"><b>${esc(d.name)}</b><span class="num">${r0(d.kcal)} ккал</span></div>
-      <div class="macros">${macroLine(d)}${d.cost != null ? ' · ' + money(d.cost) : ''}</div>
+      <div class="macros">${macroLine(d)}${SHOW_MONEY && d.cost != null ? ' · ' + money(d.cost) : ''}</div>
       ${d.why ? `<div class="aidish__why">${esc(d.why)}</div>` : ''}
       <div class="aidish__ing">${d.ingredients.map((x) => `${esc(food(x.foodId)?.name || x.foodId)} ${r0(x.g)} г`).join(' · ')}</div>
       ${d.steps ? `<div class="aidish__st">${esc(d.steps)}</div>` : ''}
@@ -539,7 +539,7 @@ function mealCard(m) {
   const n = mealNutr(m);
   return `<button class="meal" data-a="openMeal" data-id="${m.id}">
     <div class="meal__img ${m.photo ? 'photo' : ''}" style="${tileStyle(m)}">${mealPic(m)}</div>
-    <div class="meal__b"><div class="meal__t">${esc(m.name)}</div><div class="meal__k">${r0(n.kcal)} ккал · Б ${r0(n.p)}${n.costKnown && n.cost ? ' · ' + money(n.cost) : ''}</div></div>
+    <div class="meal__b"><div class="meal__t">${esc(m.name)}</div><div class="meal__k">${r0(n.kcal)} ккал · Б ${r0(n.p)}${SHOW_MONEY && n.costKnown && n.cost ? ' · ' + money(n.cost) : ''}</div></div>
   </button>`;
 }
 
@@ -595,7 +595,7 @@ function drawRcp() {
   const tile = (v, l, cls) => `<div class="nt ${cls}"><b class="num">${r0(v)}</b><span>${l}</span></div>`;
   const tile1 = (v, l, cls) => `<div class="nt ${cls}"><b class="num">${fmt(v, 1)}</b><span>${l}</span></div>`;
   $('#rNut').innerHTML = `${tile(n.kcal, 'ккал', 'k')}${tile1(n.p, 'белок', 'P')}${tile1(n.f, 'жиры', 'F')}${tile1(n.c, 'углев.', 'C')}
-    <div class="rcp__per">${rcp.eat === 1 ? '1 порция' : fmtNum(rcp.eat) + ' порц.'}${n.costKnown && n.cost ? ` · ≈ ${money(n.cost)}` : ''}</div>`;
+    <div class="rcp__per">${rcp.eat === 1 ? '1 порция' : fmtNum(rcp.eat) + ' порц.'}${SHOW_MONEY && n.costKnown && n.cost ? ` · ≈ ${money(n.cost)}` : ''}</div>`;
   $('#rEat').textContent = `${fmtNum(rcp.eat)} порц.`;
 }
 function plural(n, a, b, c) { n = Math.abs(Math.round(n)); const m10 = n % 10, m100 = n % 100; return m10 === 1 && m100 !== 11 ? a : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? b : c; }
@@ -752,14 +752,14 @@ function pantryView() {
       <input class="input num" style="width:86px;text-align:center;min-height:36px" inputmode="numeric" data-pantry="${p.id}" value="${p.g ?? ''}" placeholder="есть"><span class="dim small">г</span>
       <button class="iconbtn" data-a="pantryDel" data-id="${p.id}">${ic('x')}</button></div>`).join('')}</div>`
     : `<div class="empty">${ic('box')}<div>Кладовая пуста</div></div>`}
-    <div class="sec"><h2>Покупки</h2><span class="muted num">${total ? '≈ ' + money(total) : ''}</span></div>
+    <div class="sec"><h2>Покупки</h2><span class="muted num">${SHOW_MONEY && total ? '≈ ' + money(total) : ''}</span></div>
     <div class="row" style="gap:8px;margin-bottom:10px">
       <button class="btn food grow" data-a="shopGen">${ic('cal')}Из плана на 7 дней</button>
       <button class="btn" data-a="shopAdd">${ic('plus')}</button>
     </div>
     ${shop.length ? `<div class="list">${shop.map((s) => `<div class="li tap" data-a="shopToggle" data-id="${s.id}" role="button">
       <span class="check ${s.done ? 'on' : ''}">${ic('check')}</span>
-      <div class="li__main"><div class="li__t ${s.done ? 'done-text' : ''}">${esc(s.name)}</div><div class="li__s">${s.g ? r0(s.g) + ' г' : ''}${s.cost ? ' · ≈ ' + money(s.cost) : ''}</div></div>
+      <div class="li__main"><div class="li__t ${s.done ? 'done-text' : ''}">${esc(s.name)}</div><div class="li__s">${s.g ? r0(s.g) + ' г' : ''}${SHOW_MONEY && s.cost ? ' · ≈ ' + money(s.cost) : ''}</div></div>
       <button class="iconbtn" data-a="shopDel" data-id="${s.id}">${ic('x')}</button></div>`).join('')}</div>
       <div class="row" style="gap:8px;margin-top:10px">${shop.some((s) => s.done) ? `<button class="btn grow" data-a="shopToPantry">${ic('box')}Купленное → домой</button>` : ''}<button class="btn ghost" data-a="shopClear">${ic('trash')}Очистить</button></div>`
     : `<div class="empty small">Список пуст</div>`}
