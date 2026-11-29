@@ -744,3 +744,9 @@ body { background: var(--bg); }
 .hsec b { overflow-wrap: anywhere; }
 .hsec b, .hsec span { position: relative; z-index: 1; text-shadow: 0 2px 10px rgba(0,0,0,.5); }
 .adj { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding: 8px 8px 8px 14px; border-radius: 14px; background: var(--s1); border: 1px solid var(--line); font-weight: 650; }
+
+/* редактор блюда: раздел и города */
+.mseg { display: flex; width: 100%; }
+.mseg button { flex: 1; }
+.mcity { display: flex; gap: 8px; }
+.mcity .opt { flex: 1; justify-content: center; }

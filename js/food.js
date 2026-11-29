@@ -563,6 +563,7 @@ on('openMeal', (el) => {
     ${adjIngs.map((i) => `<div class="adj"><span>${esc(i.name || food(i.foodId)?.name)}</span>
       <div class="stepper sm"><button data-radj="${i.foodId}" data-d="-1" aria-label="Меньше">${ic('minus')}</button><b data-adjv="${i.foodId}">${adjCount(i, rcp.opts)} ${esc(i.u || 'шт')}</b><button data-radj="${i.foodId}" data-d="1" aria-label="Больше">${ic('plus')}</button></div></div>`).join('')}
     ${optIngs.length ? `<div class="rcp__opts">${optIngs.map((i) => `<button class="opt ${isOn(i) ? 'on' : ''}" data-ropt="${tok(i)}"><span class="check">${ic('check')}</span>${i.opt ? '+ ' : ''}${esc(i.name || food(i.foodId)?.name)} <span class="dim">${i.opt ? '+' : ''}${r0(optK(i).kcal)} ккал · Б ${fmt(optK(i).p)}</span></button>`).join('')}</div>` : ''}
+    ${kindOf(m) === 'try' ? `<button class="btn" style="width:100%;margin-top:12px" data-a="mealKind" data-id="${m.id}" data-k="mine">${ic('plus')}В мои блюда</button>` : ''}
     <div class="dish__foot">
       <button class="btn" data-a="editMeal" data-id="${m.id}" aria-label="Изменить">${ic('edit')}</button>
       <button class="btn" data-a="mealToPlan" data-id="${m.id}" aria-label="В план">${ic('cal')}</button>
@@ -606,6 +607,14 @@ on('mealLog', (el) => {
   const rec = logEntry(today(), entryFromMeal(m, rcp?.eat || 1, { src: 'meal', ...(extra ? { name: `${m.name} · ${extra}` } : {}) }, rcp?.opts));
   closeSheet(); render(); toast('Записано в дневник', () => { del('diary', rec.id); render(); });
 });
+// перенос между разделами: меняются только status/out, всё остальное (фото, КБЖУ, состав) остаётся как было
+const withKind = (m, k) => ({ ...m, out: k === 'out', status: k === 'try' ? 'suggested' : 'liked' });
+on('mealKind', (el) => {
+  const m = get('meals', el.dataset.id); if (!m) return;
+  const before = structuredClone(m);
+  put('meals', withKind(m, el.dataset.k), 'meals');
+  closeSheet(); render(); toast('Перенесено в «Мои блюда»', () => { put('meals', before, 'meals'); render(); });
+});
 on('mealToPlan', (el) => {
   const m = get('meals', el.dataset.id);
   const days = Array.from({ length: 7 }, (_, i) => addDays(today(), i));
@@ -622,6 +631,9 @@ on('planAddMeal', (el) => {
 
 // ---------- редактор блюда ----------
 let draft = null;
+const MKIND = [['mine', 'Мои блюда'], ['out', 'Фастфуд'], ['try', 'Попробовать']];
+const MCITY = [['karaganda', 'Караганда'], ['rome', 'Италия']];
+function kindOf(m) { return m.out ? 'out' : m.status === 'suggested' ? 'try' : 'mine'; }
 const KB = [['kcal', 'Ккал'], ['p', 'Белок'], ['f', 'Жиры'], ['c', 'Углеводы']];
 on('editMeal', (el) => {
   const m = el.dataset.id ? get('meals', el.dataset.id) : null;
@@ -632,6 +644,10 @@ on('editMeal', (el) => {
       <button class="dish__ic pick" data-a="mealPhoto" style="${tileStyle(draft)}">${m ? mealPic(draft) : ic('image')}</button>
       <label class="field grow"><span>Название</span><input class="input" id="mName" value="${esc(draft.name)}"></label>
     </div>
+    <div class="sec"><h2 style="font-size:17px">Раздел</h2></div>
+    <div class="seg mseg" id="mKind">${MKIND.map(([k, l]) => `<button data-mk="${k}" class="${kindOf(draft) === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <div class="sec"><h2 style="font-size:17px">Город</h2></div>
+    <div class="mcity" id="mCity">${MCITY.map(([k, l]) => `<button class="opt ${!draft.cities?.length || draft.cities.includes(k) ? 'on' : ''}" data-mc="${k}"><span class="check">${ic('check')}</span>${l}</button>`).join('')}</div>
     <div class="sec"><h2 style="font-size:17px">КБЖУ на порцию</h2><span class="muted small" id="mTot"></span></div>
     <div class="grid4">${KB.map(([k, l]) => `<label class="field"><span>${l}</span><input class="input num" inputmode="decimal" data-kb="${k}" value="${draft.kbju?.[k] ?? ''}" placeholder="авто"></label>`).join('')}</div>
     <div class="sec"><h2 style="font-size:17px">Состав</h2><label class="row small muted" style="gap:6px">порций <input class="input num" style="width:56px;min-height:34px;text-align:center" inputmode="numeric" id="mYield" value="${mealYield(draft)}"></label></div>
@@ -641,6 +657,15 @@ on('editMeal', (el) => {
     <div class="foot">${m ? `<button class="btn danger" data-a="delMeal" data-id="${m.id}">${ic('trash')}</button>` : ''}<button class="btn food" data-a="saveMeal">${ic('check')}Сохранить</button></div>`, {
     mount(sheet) {
       drawIngs(); hydratePhotos(sheet);
+      $('#mKind', sheet).addEventListener('click', (ev) => {
+        const b = ev.target.closest('[data-mk]'); if (!b) return;
+        draft._kind = b.dataset.mk; $$('[data-mk]', sheet).forEach((x) => x.classList.toggle('on', x === b));
+      });
+      $('#mCity', sheet).addEventListener('click', (ev) => {
+        const b = ev.target.closest('[data-mc]'); if (!b) return;
+        b.classList.toggle('on');
+        if (!$$('[data-mc].on', sheet).length) { b.classList.add('on'); toast('Хотя бы один город'); }
+      });
       $('#mIngQ', sheet).addEventListener('input', (ev) => {
         const q = normQ(ev.target.value.trim());
         $('#mIngRes').innerHTML = q ? `<div class="list" style="margin-top:6px">${allFoods().filter((f) => normQ(f.name).includes(q) || (f.aliases || []).some((a) => normQ(a).startsWith(q))).slice(0, 8).map((f) => `<button class="li" data-a="mIngAdd" data-id="${f.id}"><div class="li__main"><div class="li__t">${esc(f.name)}</div></div>${ic('plus')}</button>`).join('')}</div>` : '';
@@ -677,7 +702,10 @@ on('saveMeal', async () => {
     if (draft.photo) photos.del(draft.photo);
     draft.photo = pid;
   }
-  delete draft._newPhoto; delete draft.slots;
+  Object.assign(draft, withKind(draft, draft._kind || kindOf(draft)));
+  const cs = $$('[data-mc].on').map((b) => b.dataset.mc);
+  if (cs.length && cs.length < MCITY.length) draft.cities = cs; else delete draft.cities; // оба города = без ограничения
+  delete draft._newPhoto; delete draft._kind; delete draft.slots;
   put('meals', draft, 'meals');
   closeSheet(); render(); toast('Блюдо сохранено');
 });
