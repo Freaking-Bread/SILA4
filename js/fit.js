@@ -20,6 +20,10 @@ const kg = (x) => x == null ? '' : fmt(x, 2);
 const setText = (s) => s.fail ? `${s.reps}×не смог` : `${s.reps}${s.bad ? ' тухл.' : ''}${s.kg != null ? '×' + kg(s.kg) : ''}`;
 const statusPill = (st) => st && STATUS[st.code] ? `<span class="pill ${STATUS[st.code].cls}">${ic(STATUS[st.code].icon)}${STATUS[st.code].label}${st.delta != null && Math.abs(st.delta) >= 0.005 && ['progress', 'regress', 'dip'].includes(st.code) ? ' ' + (st.delta > 0 ? '+' : '') + Math.round(st.delta * 100) + '%' : ''}</span>` : '';
 const indIcon = { up: 'up', down: 'down', same: 'flat' };
+// Оформление тренировок: 3D-иконка и цветовая тема карточки
+const VIS = { 1: { ic: 'biceps', c: 'lime' }, 2: { ic: 'leg', c: 'violet' }, 3: { ic: 'lifter', c: 'cyan' } };
+const visOf = (p) => (p?.kind === 'home' ? { ic: 'house', c: 'orange' } : VIS[p?.num] || VIS[1]);
+const exCount = (p) => p.blocks.reduce((t, b) => t + b.items.length, 0);
 
 export function renderFit() {
   if (ui.route?.name === 'session') return sessionView(ui.route.id);
@@ -59,23 +63,28 @@ function todayView() {
   const tonsWeek = thisWeek.reduce((t, x) => t + sessionVolume(x), 0) / 1000;
   const homes = live('homePrograms');
 
+  const v = visOf(p);
   return `<div class="page">
-    ${open ? `<button class="card row" style="width:100%;text-align:left;border-color:rgba(215,255,58,.45);margin-bottom:12px" data-a="openSession" data-id="${open.id}">
+    ${open ? `<button class="card row resume" data-a="openSession" data-id="${open.id}">
         <span class="ind up">${ic('play')}</span><div class="grow"><b>Продолжить: ${esc(programById(open.programId)?.title || 'Тренировка')}</b><div class="muted small">${dateLong(open.date)} · не завершена</div></div>${ic('right')}</button>` : ''}
-    <section class="hero">
-      <div class="kicker">${nx ? (nx.i === 0 ? 'Сегодня по плану' : `Следующая — ${RU_DOW[dow(nx.d)]}`) : 'Тренировка'}</div>
-      <h1 style="margin-top:6px">${esc(p.title)}</h1>
-      <div class="focus">${esc(p.focus || '')}</div>
-      <div class="wk">${PROGRAMS.map((x) => `<button class="${x.id === p.id ? 'on' : ''}" data-a="pickProg" data-id="${x.id}"><b>#${x.num}</b><span>${RU_DOW_S[x.day]} · ${esc(x.focus)}</span></button>`).join('')}</div>
-      ${homes.length ? `<div class="row wrap" style="margin-top:10px">${homes.map((h) => `<button class="chip ${h.id === p.id ? 'on' : ''}" data-a="pickProg" data-id="${h.id}">${ic('home')}${esc(h.title)}</button>`).join('')}</div>` : ''}
-      <div class="row" style="margin-top:14px">
-        <input class="input" type="date" id="startDate" value="${today()}" style="max-width:170px">
-        <button class="btn pri grow" data-a="startSession">${ic('play')}Начать тренировку</button>
+    <section class="hero2 t-${v.c}">
+      <div class="hero2__txt">
+        <div class="kicker">${nx ? (nx.i === 0 ? 'Сегодня по плану' : `Следующая — ${RU_DOW[dow(nx.d)]}`) : 'Тренировка'}</div>
+        <h1>${esc(p.title)}</h1>
+        <div class="focus">${esc(p.focus || '')}</div>
+        <div class="hero2__meta"><span>${exCount(p)} упражнений</span>${p.kind === 'home' ? '' : '<span>1,5–2 часа</span>'}</div>
+        <div class="row hero2__go">
+          <input class="input" type="date" id="startDate" value="${today()}">
+          <button class="btn pri grow" data-a="startSession">${ic('play')}Начать</button>
+        </div>
       </div>
+      <img class="hero2__ic" src="img/ui/${v.ic}.webp" alt="">
     </section>
+    <div class="ptiles">${[...PROGRAMS, ...homes].map((x) => { const xv = visOf(x); return `<button class="ptile t-${xv.c} ${x.id === p.id ? 'on' : ''}" data-a="pickProg" data-id="${x.id}">
+      <img src="img/ui/${xv.ic}.webp" alt=""><b>${x.kind === 'home' ? esc(x.title) : '#' + x.num}</b><span>${x.kind === 'home' ? 'дома' : RU_DOW_S[x.day] + ' · ' + esc(x.focus)}</span></button>`; }).join('')}</div>
     <div class="grid2" style="margin-top:12px">
-      <div class="stat"><b>${thisWeek.length}<span class="dim" style="font-size:16px"> / 3</span></b><span>тренировок на неделе</span></div>
-      <div class="stat"><b>${fmt(tonsWeek, 1)}</b><span>тонн за неделю</span></div>
+      <div class="stat"><img src="img/ui/fire.webp" alt=""><b>${thisWeek.length}<span class="dim"> / 3</span></b><span>тренировок на неделе</span></div>
+      <div class="stat"><img src="img/ui/chart.webp" alt=""><b>${fmt(tonsWeek, 1)}</b><span>тонн за неделю</span></div>
     </div>
     ${last ? `<div class="sec"><h2>Последняя</h2></div>${sessionRow(last)}` : ''}
   </div>`;
@@ -142,7 +151,7 @@ function sessionView(id) {
     </div>
     <section class="hero" style="padding:16px 18px">
       <div class="kicker">${RU_DOW[dow(s.date)]}</div>
-      <h1 style="font-size:26px;margin-top:4px">${esc(p?.title || '')} <span class="muted" style="font-weight:600;font-size:18px">${esc(p?.focus || '')}</span></h1>
+      <h1 style="font-size:32px;margin-top:6px">${esc(p?.title || '')}</h1><div class="focus">${esc(p?.focus || '')}</div>
       <div class="row wrap" style="margin-top:12px">
         <input class="input" type="date" value="${s.date}" data-a="sessDate" style="max-width:160px">
         <div class="seg" role="group">
@@ -380,20 +389,19 @@ export function techSheet(exId, name) {
 const rangeTxt = (r) => !r ? '' : r[0] === r[1] ? `${r[0]} повт.` : `${r[0]}–${r[1]} повт.`;
 function programView() {
   return `<div class="page">
-    <div class="row between" style="margin-bottom:12px"><span class="muted">Вт · Чт · Сб</span>
+    <div class="row between" style="margin-bottom:14px"><span class="muted">Вторник · четверг · суббота</span>
       <a class="btn sm" href="img/program.jpg" download="SILA4-программа.jpg">${ic('download')}JPG</a></div>
-    ${PROGRAMS.map((p) => `<section class="prog">
-      <div class="day">${RU_DOW[p.day]}</div>
-      <h3>${esc(p.title)} (${esc(p.focus)})</h3>
-      ${p.blocks.map((b) => `<div class="prog__b">
-        ${b.type !== 'single' ? `<div class="prog__bh" style="color:${b.color || 'var(--t1)'}">${esc(b.n)} ${esc(b.label || '')}</div>` : ''}
-        ${b.items.map((it, k) => `<div class="prog__ex" data-a="tech" data-ex="${it.ex}" data-name="${esc(it.name)}">
-            ${b.type === 'single' && k === 0 ? `<span style="color:${b.color || 'var(--t1)'}">${esc(b.n)} ${esc(it.name)}:</span>` : `<span>${esc(it.name)}:</span>`}
-            <span class="tlink">${esc(rangeTxt(it.range))}${it.perSide ? ' · на сторону' : ''}${it.note ? ' · ' + esc(it.note) : ''}</span>
-            <span class="tlink">${ic('info')}</span></div>
-          <ul class="prog__lines">${it.lines.map((l, i) => `<li>${esc(l)}${i === 0 && it.warm ? ' <span class="pill acc" style="font-style:normal">подвод</span>' : ''}</li>`).join('')}</ul>`).join('')}
-      </div>`).join('')}
-    </section>`).join('')}
+    ${PROGRAMS.map((p) => { const v = visOf(p); return `<section class="pcard t-${v.c}">
+      <header class="pcard__h"><div class="grow"><div class="kicker">${RU_DOW[p.day]}</div><h3>${esc(p.title)}</h3><div class="focus">${esc(p.focus)}</div></div><img src="img/ui/${v.ic}.webp" alt=""></header>
+      <div class="pcard__b">${p.blocks.map((b) => `<div class="pblock ${b.type !== 'single' ? 'ss' : ''}">
+        ${b.type !== 'single' ? `<div class="pblock__h">${esc(b.n)} ${esc(b.label || 'суперсет')}</div>` : ''}
+        ${b.items.map((it) => `<button class="pex" data-a="tech" data-ex="${it.ex}" data-name="${esc(it.name)}">
+          <img class="pex__img" src="img/ex/${it.ex}-1.webp" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
+          <div class="pex__m"><div class="pex__t">${b.type === 'single' ? `<span class="pex__n">${esc(b.n.replace(')', ''))}</span>` : ''}${esc(it.name)}</div>
+            <div class="pex__s">${esc(rangeTxt(it.range))}${it.perSide ? ' · на сторону' : ''}${it.note ? ' · ' + esc(it.note) : ''}</div>
+            <div class="pex__lines">${it.lines.map((l, i) => `<span class="${i === 0 && it.warm ? 'warm' : ''}">${esc(l)}${i === 0 && it.warm ? ' · подвод' : ''}</span>`).join('')}</div></div>
+        </button>`).join('')}</div>`).join('')}</div>
+    </section>`; }).join('')}
   </div>`;
 }
 
@@ -551,8 +559,9 @@ function dailyCard() {
     return ok === need.length ? 2 : ok ? 1 : 0;
   };
   const best = Math.max(0, ...live('daily').map((r) => r.pushups || 0));
-  return `<section class="hero" style="padding:16px 18px">
-    <div class="kicker">Каждый день</div>
+  return `<section class="hero dayhero">
+    <img class="dayhero__ic" src="img/ui/calendar.webp" alt="">
+    <div class="kicker">Каждый день</div><h1>Дома</h1>
     <div class="row" style="gap:6px;margin:10px 0 4px">${days.map((iso) => { const v = doneDay(iso); return `<div style="flex:1;text-align:center"><div class="dim small">${RU_DOW_S[dow(iso)]}</div>
       <div style="height:8px;border-radius:6px;margin-top:4px;background:${v === 2 ? 'var(--acc)' : v === 1 ? 'rgba(215,255,58,.35)' : 'var(--s3)'}"></div></div>`; }).join('')}</div>
     ${HOME_DAILY.map((h) => {

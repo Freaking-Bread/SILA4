@@ -1,10 +1,11 @@
 // Service worker: офлайн-режим. Оболочка и картинки — из кэша (мгновенно), обновление — в фоне.
-const CACHE = 'sila4-v21';
+const CACHE = 'sila4-v23';
 const SHELL = [
  "./",
  "index.html",
  "manifest.webmanifest",
  "css/app.css",
+ "fonts/KULAG-Regular.otf",
  "icons/favicon-64.png",
  "icons/icon-180.png",
  "icons/icon-192.png",
@@ -129,7 +130,15 @@ const SHELL = [
  "img/dish/shortcake.webp",
  "img/dish/spaghetti.webp",
  "img/dish/strawberry.webp",
- "img/dish/tomato.webp"
+ "img/dish/tomato.webp",
+ "img/ui/biceps.webp",
+ "img/ui/calendar.webp",
+ "img/ui/chart.webp",
+ "img/ui/fire.webp",
+ "img/ui/house.webp",
+ "img/ui/leg.webp",
+ "img/ui/lifter.webp",
+ "img/ui/trophy.webp"
 ];
 
 self.addEventListener('install', (e) => {

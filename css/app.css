@@ -571,3 +571,134 @@ button.li:hover, .li.tap:hover { background: var(--s2); }
 .aidish__why { margin-top: 6px; font-size: 13.5px; color: var(--t2); }
 .aidish__ing { margin-top: 6px; font-size: 13px; color: var(--t1); line-height: 1.45; }
 .aidish__st { margin-top: 6px; font-size: 13px; color: var(--t3); line-height: 1.45; }
+
+/* =====================================================================
+   РЕДИЗАЙН (2026-11-29): чёрный фон, шрифт KULAG для заголовков и цифр,
+   крупные цветные карточки с 3D-иконками, кнопки-таблетки.
+   KULAG рисует только заглавные, поэтому везде с ним text-transform: uppercase.
+   ===================================================================== */
+/* в KULAG нарисованы только заглавные буквы, цифры и . , : ; ! ? — остальные знаки (#, /, +, %) браузер берёт из запасного шрифта */
+@font-face { font-family: "KULAG"; src: url("../fonts/KULAG-Regular.otf") format("opentype"); font-display: swap;
+  unicode-range: U+0020-0021, U+002C, U+002E, U+0030-003B, U+003F, U+0041-005A, U+0401, U+0410-042F; }
+:root {
+  --bg: #050506; --s1: #111214; --s2: #17191C; --s3: #202328; --line: #1F2226; --line2: #2C3036;
+  --fontK: "KULAG", var(--fontD);
+  --r: 24px;
+}
+body { background: var(--bg); }
+
+/* заголовки и крупные цифры */
+.brand span, .sec h2, .hero h1, .hero2 h1, .pcard__h h3, .prog h3, .sheet__h h2, .dish__t h2, .rcp__ht h2,
+.tab span, .stat b, .ring__c b, .wk b, .ptile b, .rcp__nut .nt b, .datebar b, .kicker, .hero .kicker {
+  font-family: var(--fontK); text-transform: uppercase; letter-spacing: .02em; font-weight: 400;
+}
+.brand { font-size: 24px; gap: 10px; }
+.brand__mark { width: 34px; height: 34px; border-radius: 10px; }
+.sec { margin: 28px 2px 12px; }
+.sec h2 { font-size: 26px; line-height: 1; }
+.sec .muted { font-size: 13px; }
+.sheet__h h2 { font-size: 26px; line-height: 1.05; }
+.dish__t h2 { font-size: 26px; }
+.datebar b { font-size: 22px; }
+.kicker { font-size: 14px; letter-spacing: .06em; color: var(--acc); }
+.food-mode .kicker { color: var(--food); }
+
+/* кнопки и поля */
+.btn { border-radius: 999px; font-weight: 700; }
+.btn.sm { border-radius: 999px; padding: 0 14px; }
+.btn.pri { box-shadow: 0 8px 26px -10px rgba(215,255,58,.7); }
+.btn.food { box-shadow: 0 8px 26px -10px rgba(255,159,67,.7); }
+.input, select.input, textarea.input { border-radius: 14px; }
+.chip { padding: 9px 16px; font-weight: 650; }
+.card, .stat, .prog, .rec, .qchip, .meal, .day, .ings, .step { border-radius: var(--r); }
+
+/* навигация */
+.tab span { font-size: 17px; letter-spacing: .04em; }
+@media (min-width: 900px) { .tab { border-radius: 18px; padding: 15px 20px; } .tab span { font-size: 19px; } }
+.tab.on { box-shadow: 0 10px 30px -12px rgba(215,255,58,.8); }
+.tab.on[data-tab="food"] { box-shadow: 0 10px 30px -12px rgba(255,159,67,.8); }
+
+/* цветовые темы карточек */
+.t-lime   { --tc: #D7FF3A; --tg1: #33450A; --tg2: #121708; }
+.t-violet { --tc: #C3A0FF; --tg1: #34205C; --tg2: #130D20; }
+.t-cyan   { --tc: #5FE3FF; --tg1: #0C3B49; --tg2: #08161B; }
+.t-orange { --tc: #FFB067; --tg1: #4A2610; --tg2: #180D07; }
+
+/* «Сегодня»: большая карточка тренировки */
+.hero2 { position: relative; overflow: hidden; border-radius: 28px; padding: 24px 22px 22px; min-height: 250px;
+  background: radial-gradient(120% 120% at 100% 0%, var(--tg1) 0%, var(--tg2) 62%, #0B0C0D 100%); border: 1px solid rgba(255,255,255,.06); }
+.hero2__txt { position: relative; z-index: 1; max-width: 62%; }
+.hero2 .kicker { color: var(--tc); }
+.hero2 h1 { font-size: 46px; line-height: .95; margin-top: 10px; }
+.hero2 .focus { color: #E7E9EC; margin-top: 8px; font-size: 16px; font-weight: 600; }
+.hero2__meta { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.hero2__meta span { font-size: 12.5px; font-weight: 700; padding: 5px 11px; border-radius: 999px; background: rgba(255,255,255,.08); color: #D9DCE0; }
+.hero2__go { margin-top: 18px; gap: 8px; max-width: 420px; }
+.hero2__go .input { max-width: 150px; background: rgba(0,0,0,.35); border-color: rgba(255,255,255,.1); }
+.hero2__go .btn { min-height: 48px; font-size: 16px; }
+.hero2__ic { position: absolute; right: -14px; bottom: -10px; width: 46%; max-width: 260px; aspect-ratio: 1; object-fit: contain;
+  filter: drop-shadow(0 24px 30px rgba(0,0,0,.5)); transform: rotate(-6deg); pointer-events: none; }
+@media (max-width: 520px) {
+  .hero2 { min-height: 0; padding: 22px 18px 18px; }
+  .hero2__txt { max-width: 100%; }
+  .hero2 h1 { font-size: 38px; max-width: 70%; }
+  .hero2 .focus { max-width: 64%; }
+  .hero2__ic { width: 118px; right: -10px; top: 14px; bottom: auto; }
+  .hero2 h1 { max-width: 66%; }
+}
+.resume { width: 100%; text-align: left; border-color: rgba(215,255,58,.45); margin-bottom: 12px; }
+
+/* выбор тренировки — цветные плитки */
+.ptiles { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(150px, 1fr); gap: 10px; margin-top: 12px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.ptiles::-webkit-scrollbar { display: none; }
+.ptile { position: relative; text-align: left; padding: 14px; border-radius: 22px; min-height: 112px; overflow: hidden;
+  background: linear-gradient(160deg, var(--tg1), var(--tg2)); border: 2px solid transparent; transition: transform .15s var(--ease), border-color .2s; }
+.ptile:active { transform: scale(.97); }
+.ptile.on { border-color: var(--tc); }
+.ptile img { position: absolute; right: -8px; bottom: -8px; width: 70px; height: 70px; object-fit: contain; opacity: .95; }
+.ptile b { display: block; font-size: 30px; line-height: 1; color: var(--tc); }
+.ptile span { display: block; margin-top: 6px; font-size: 12.5px; font-weight: 600; color: #D7DADF; max-width: 72%; line-height: 1.3; }
+
+/* статистика с иконками */
+.stat { position: relative; overflow: hidden; padding: 16px; }
+.stat img { position: absolute; right: 10px; top: 10px; width: 40px; height: 40px; object-fit: contain; }
+.stat b { font-size: 36px; line-height: 1; }
+.stat b .dim { font-size: 20px; display: inline; }
+.stat span { display: block; margin-top: 4px; }
+
+/* «Программа»: карточки дней */
+.pcard { border-radius: 28px; overflow: hidden; background: var(--s1); border: 1px solid var(--line); }
+.pcard + .pcard { margin-top: 16px; }
+.pcard__h { display: flex; align-items: center; gap: 12px; padding: 20px 20px 18px; background: radial-gradient(120% 140% at 100% 0%, var(--tg1), var(--tg2) 70%); }
+.pcard__h .kicker { color: var(--tc); }
+.pcard__h h3 { font-size: 32px; line-height: 1; margin-top: 6px; }
+.pcard__h .focus { color: #DADDE1; margin-top: 6px; font-weight: 600; }
+.pcard__h img { width: 92px; height: 92px; object-fit: contain; filter: drop-shadow(0 12px 18px rgba(0,0,0,.45)); flex: none; }
+.pcard__b { padding: 6px 12px 12px; }
+.pblock { margin-top: 6px; }
+.pblock.ss { border: 1px dashed rgba(255,255,255,.1); border-radius: 20px; padding: 4px 4px 6px; margin-top: 10px; }
+.pblock__h { font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--tc); padding: 8px 10px 2px; }
+.pex { display: flex; gap: 12px; width: 100%; text-align: left; padding: 10px; border-radius: 18px; align-items: flex-start; transition: background .15s; }
+.pex:hover { background: var(--s2); }
+.pex__img { width: 64px; height: 64px; border-radius: 16px; object-fit: cover; background: #fff; flex: none; }
+.pex__m { flex: 1; min-width: 0; }
+.pex__t { font-weight: 750; font-size: 15.5px; line-height: 1.25; display: flex; gap: 8px; align-items: baseline; }
+.pex__n { font-family: var(--fontK); color: var(--tc); font-size: 18px; }
+.pex__s { color: var(--t3); font-size: 12.5px; margin-top: 2px; }
+.pex__lines { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+.pex__lines span { font-size: 12.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--s3); color: #DDE0E4; font-variant-numeric: tabular-nums; }
+.pex__lines span.warm { background: transparent; border: 1px solid rgba(255,255,255,.14); color: var(--t2); }
+
+/* «Дома» */
+.dayhero { position: relative; overflow: hidden; padding: 20px 18px; border-radius: 28px;
+  background: radial-gradient(120% 120% at 100% 0%, #3A2A0C, #15100A 65%, #0B0C0D); }
+.dayhero h1 { font-size: 38px; margin-top: 6px; }
+.dayhero .kicker { color: var(--warn); }
+.dayhero__ic { position: absolute; right: 8px; top: 8px; width: 84px; height: 84px; object-fit: contain; }
+
+/* «Похавать»: дневник и блюда */
+.food-hero { border-radius: 28px; background: radial-gradient(120% 140% at 100% 0%, #4A2610, #170D07 60%, #0B0C0D); border: 1px solid rgba(255,255,255,.06); }
+.ring__c b { font-size: 38px; }
+.rcp__nut .nt b { font-size: 28px; }
+.meal__t { font-size: 14.5px; }
+
