@@ -702,3 +702,26 @@ body { background: var(--bg); }
 .rcp__nut .nt b { font-size: 28px; }
 .meal__t { font-size: 14.5px; }
 
+
+/* «Дома»: разделы с видео */
+.t-blue { --tc: #8FB8FF; --tg1: #142E5C; --tg2: #0A1220; }
+.hsecs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.hsecs .hsec:last-child:nth-child(odd) { grid-column: 1 / -1; }
+@media (min-width: 900px) { .hsecs { grid-template-columns: repeat(5, 1fr); } .hsecs .hsec:last-child:nth-child(odd) { grid-column: auto; } .hsec img { width: 70px; height: 70px; } .hsec b { font-size: 24px; } }
+.hsec { position: relative; overflow: hidden; text-align: left; min-height: 128px; padding: 16px; border-radius: 24px;
+  background: linear-gradient(160deg, var(--tg1), var(--tg2)); border: 1px solid rgba(255,255,255,.06); transition: transform .15s var(--ease); }
+.hsec:active { transform: scale(.97); }
+.hsec img { position: absolute; right: -6px; bottom: -6px; width: 84px; height: 84px; object-fit: contain; filter: drop-shadow(0 10px 14px rgba(0,0,0,.4)); }
+.hsec b { display: block; font-family: var(--fontK); text-transform: uppercase; font-weight: 400; font-size: 28px; line-height: 1; color: var(--tc); }
+.hsec span { display: block; margin-top: 8px; font-size: 12.5px; font-weight: 600; color: #D7DADF; max-width: 64%; line-height: 1.3; }
+.vsync { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; color: var(--t2); }
+.vsync.ok { color: var(--up); }
+.vsync svg { width: 16px; height: 16px; }
+.vsync__bar { flex: none; width: 80px; height: 6px; border-radius: 6px; background: var(--s3); overflow: hidden; }
+.vsync__bar i { display: block; height: 100%; background: var(--acc); transition: width .3s; }
+.vlist { display: grid; gap: 14px; margin-top: 14px; }
+@media (min-width: 900px) { .vlist { grid-template-columns: repeat(2, 1fr); } }
+.vcard { background: var(--s1); border: 1px solid var(--line); border-radius: 24px; overflow: hidden; }
+.vcard video { display: block; width: 100%; aspect-ratio: 16/9; background: #000; object-fit: contain; }
+.vcard__b { display: flex; align-items: center; gap: 10px; padding: 12px 14px; }
+.vcard__b b { font-size: 15.5px; }

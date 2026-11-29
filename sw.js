@@ -1,5 +1,5 @@
 // Service worker: офлайн-режим. Оболочка и картинки — из кэша (мгновенно), обновление — в фоне.
-const CACHE = 'sila4-v23';
+const CACHE = 'sila4-v27';
 const SHELL = [
  "./",
  "index.html",
@@ -30,6 +30,8 @@ const SHELL = [
  "js/sync.js",
  "js/training.js",
  "js/ui.js",
+ "js/vcache.js",
+ "js/videos.js",
  "img/ex/abductor-0.webp",
  "img/ex/abductor-1.webp",
  "img/ex/adductor-0.webp",
@@ -132,26 +134,49 @@ const SHELL = [
  "img/dish/strawberry.webp",
  "img/dish/tomato.webp",
  "img/ui/biceps.webp",
+ "img/ui/bone.webp",
  "img/ui/calendar.webp",
- "img/ui/chart.webp",
- "img/ui/fire.webp",
+ "img/ui/giraffe.webp",
  "img/ui/house.webp",
  "img/ui/leg.webp",
  "img/ui/lifter.webp",
- "img/ui/trophy.webp"
+ "img/ui/lotus.webp",
+ "img/ui/lungs.webp",
+ "img/ui/trophy.webp",
+ "img/ui/wind.webp"
 ];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
+// Видео домашних тренировок — отдельный кэш: его не стираем при обновлении приложения
+const VIDEO = 'sila4-video';
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== VIDEO).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
+// iPhone запрашивает видео кусками (Range) — отдаём нужный кусок из кэша со статусом 206
+async function videoResponse(req, url) {
+  const cache = await caches.open(VIDEO);
+  const res = await cache.match(url.origin + url.pathname);
+  if (!res) return fetch(req);
+  const range = req.headers.get('range');
+  if (!range) return res;
+  const blob = await res.blob();
+  const size = blob.size;
+  const m = /bytes=(\d*)-(\d*)/.exec(range) || [];
+  let start = m[1] ? +m[1] : 0, end = m[2] ? +m[2] : size - 1;
+  if (!m[1] && m[2]) { start = Math.max(0, size - +m[2]); end = size - 1; }
+  end = Math.min(end, size - 1);
+  return new Response(blob.slice(start, end + 1), { status: 206, headers: {
+    'Content-Type': res.headers.get('Content-Type') || 'video/mp4', 'Content-Range': `bytes ${start}-${end}/${size}`,
+    'Content-Length': String(end - start + 1), 'Accept-Ranges': 'bytes' } });
+}
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return; // GitHub, Gemini, Open Food Facts — только сеть
+  if (url.pathname.includes('/video/')) { e.respondWith(videoResponse(req, url)); return; }
   e.respondWith(caches.open(CACHE).then(async (cache) => {
     const key = url.pathname.endsWith('/') ? req : new Request(url.origin + url.pathname);
     const cached = await cache.match(key, { ignoreSearch: true });

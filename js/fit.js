@@ -3,6 +3,7 @@ import { state, live, get, put, del, uid, local } from './db.js';
 import { PROGRAMS, RUN_PLANS, HOME_DAILY, programSets } from './program.js';
 import { EXERCISES, MUSCLES_RU, exInfo, ytLink } from './exercises.js';
 import { muscleMap } from './muscles.js';
+import { vstate, videosOf, totalMB, refreshCached, syncVideos, onVideoState } from './vcache.js';
 import {
   programById, allPrograms, alternateIndex, lastSets, compareSet, exStatus, STATUS, sessionAdvice,
   records, seriesFor, sessionVolume, setScore, exMetric,
@@ -28,6 +29,7 @@ const exCount = (p) => p.blocks.reduce((t, b) => t + b.items.length, 0);
 export function renderFit() {
   if (ui.route?.name === 'session') return sessionView(ui.route.id);
   if (ui.route?.name === 'result') return resultView(ui.route.id);
+  if (ui.route?.name === 'homesec') return homeSecView(ui.route.sec);
   const sub = ui.sub.fit;
   if (sub === 'program') return programView();
   if (sub === 'run') return runView();
@@ -57,10 +59,7 @@ function todayView() {
   if (!pickProg) pickProg = nx?.p.id || 'w1';
   const p = programById(pickProg) || PROGRAMS[0];
   const done = live('sessions').filter((s) => s.done);
-  const weekStart = addDays(today(), -((dow(today()) + 6) % 7));
-  const thisWeek = done.filter((s) => s.date >= weekStart && s.kind !== 'home');
   const last = done.sort((a, b) => b.date.localeCompare(a.date))[0];
-  const tonsWeek = thisWeek.reduce((t, x) => t + sessionVolume(x), 0) / 1000;
   const homes = live('homePrograms');
 
   const v = visOf(p);
@@ -82,10 +81,6 @@ function todayView() {
     </section>
     <div class="ptiles">${[...PROGRAMS, ...homes].map((x) => { const xv = visOf(x); return `<button class="ptile t-${xv.c} ${x.id === p.id ? 'on' : ''}" data-a="pickProg" data-id="${x.id}">
       <img src="img/ui/${xv.ic}.webp" alt=""><b>${x.kind === 'home' ? esc(x.title) : '#' + x.num}</b><span>${x.kind === 'home' ? 'дома' : RU_DOW_S[x.day] + ' · ' + esc(x.focus)}</span></button>`; }).join('')}</div>
-    <div class="grid2" style="margin-top:12px">
-      <div class="stat"><img src="img/ui/fire.webp" alt=""><b>${thisWeek.length}<span class="dim"> / 3</span></b><span>тренировок на неделе</span></div>
-      <div class="stat"><img src="img/ui/chart.webp" alt=""><b>${fmt(tonsWeek, 1)}</b><span>тонн за неделю</span></div>
-    </div>
     ${last ? `<div class="sec"><h2>Последняя</h2></div>${sessionRow(last)}` : ''}
   </div>`;
 }
@@ -586,20 +581,70 @@ on('dailyPush', () => {
 });
 on('dailyToggle', (el) => { const r = dailyRec(today()); put('daily', { ...r, [el.dataset.k]: !r[el.dataset.k] }, 'daily'); render(); });
 
+// Разделы домашних тренировок: видео лежат в video/<id>/ и работают без интернета
+const HOME_SECS = [
+  { id: 'press', name: 'Пресс', ic: 'img/dish/chocolate_bar.webp', c: 'orange' },
+  { id: 'pfm', name: 'PFM', sub: 'мышцы тазового дна', ic: 'img/ui/lotus.webp', c: 'violet' },
+  { id: 'back', name: 'Спина', ic: 'img/ui/bone.webp', c: 'cyan' },
+  { id: 'neck', name: 'Шея', ic: 'img/ui/giraffe.webp', c: 'lime' },
+  { id: 'breath', name: 'Дыхание', ic: 'img/ui/lungs.webp', c: 'blue' },
+];
+const secCount = (n) => (n ? `${n} видео` : 'пока пусто');
+function offlineLine() {
+  const all = HOME_SECS.reduce((t, x) => t + videosOf(x.id).length, 0);
+  if (!all) return '';
+  if (vstate.busy) return `<div class="vsync"><span class="vsync__bar"><i style="width:${Math.round(vstate.done / Math.max(1, vstate.total) * 100)}%"></i></span>Скачиваю видео для офлайна: ${vstate.done} из ${vstate.total}</div>`;
+  const ok = vstate.cached.size;
+  return `<div class="vsync ${ok >= all ? 'ok' : ''}">${ic(ok >= all ? 'check' : 'cloud')}${ok >= all ? `Все видео доступны без интернета · ${fmt(totalMB(), 0)} МБ` : `Без интернета доступно ${ok} из ${all} видео`}${vstate.error && !vstate.busy ? ' · ' + esc(vstate.error) : ''}</div>`;
+}
 function homeView() {
   const list = live('homePrograms');
   return `<div class="page">
     ${dailyCard()}
-    <div class="sec"><h2>Домашние программы</h2></div>
-    ${list.length ? `<div class="grid">${list.map((h) => `<div class="card">
+    <div class="sec"><h2>Тренировки дома</h2></div>
+    <div class="hsecs">${HOME_SECS.map((x) => { const n = videosOf(x.id).length; return `<button class="hsec t-${x.c}" data-a="homeSec" data-sec="${x.id}">
+      <img src="${x.ic}" alt=""><b>${esc(x.name)}</b><span>${x.sub ? esc(x.sub) + ' · ' : ''}${secCount(n)}</span></button>`; }).join('')}</div>
+    ${offlineLine()}
+    ${list.length ? `<div class="sec"><h2>Свои программы</h2></div><div class="grid">${list.map((h) => `<div class="card">
         <div class="row between"><div><b style="font-size:17px">${esc(h.title)}</b><div class="muted small">${h.blocks.reduce((a, b) => a + b.items.length, 0)} упражнений</div></div>
         <div class="row" style="gap:4px"><button class="iconbtn" data-a="editHome" data-id="${h.id}">${ic('edit')}</button><button class="btn sm pri" data-a="startHome" data-id="${h.id}">${ic('play')}Начать</button></div></div>
         <ul class="prog__lines" style="margin-top:8px">${h.blocks.flatMap((b) => b.items).map((it) => `<li>${esc(it.name)}${it.lines.length ? ': ' + esc(it.lines.join(', ')) : ''}</li>`).join('')}</ul>
-      </div>`).join('')}</div>`
-    : `<div class="empty">${ic('home')}<div>Домашних программ пока нет</div></div>`}
-    <button class="btn block" style="margin-top:12px" data-a="editHome">${ic('plus')}Новая домашняя программа</button>
+      </div>`).join('')}</div>` : ''}
   </div>`;
 }
+function homeSecView(id) {
+  const x = HOME_SECS.find((s) => s.id === id) || HOME_SECS[0];
+  const vids = videosOf(x.id);
+  const rec = dailyRec(today());
+  return `<div class="page">
+    <div class="row between" style="margin-bottom:12px"><button class="btn sm ghost" data-a="back">${ic('left')}Назад</button></div>
+    <section class="hero2 t-${x.c}" style="min-height:0">
+      <div class="hero2__txt"><div class="kicker">Дома</div><h1>${esc(x.name)}</h1>${x.sub ? `<div class="focus">${esc(x.sub)}</div>` : ''}
+        <div class="hero2__meta"><span>${secCount(vids.length)}</span>${vids.length ? `<span>${fmt(totalMB(vids), 0)} МБ</span>` : ''}</div></div>
+      <img class="hero2__ic" src="${x.ic}" alt="" style="width:120px;top:14px;bottom:auto;right:6px">
+    </section>
+    ${vids.length ? `<div class="vlist">${vids.map((v) => { const done = rec['v_' + v.id]; return `<article class="vcard">
+      <video controls playsinline preload="metadata" src="${esc(v.src)}#t=0.1" data-vid="${esc(v.id)}"></video>
+      <div class="vcard__b"><div class="grow"><b>${esc(v.title)}</b><div class="muted small"><span data-dur="${esc(v.id)}"></span>${vstate.cached.has(v.id) ? ' · без интернета' : ''}</div></div>
+        <button class="btn sm ${done ? 'pri' : ''}" data-a="vidDone" data-id="${esc(v.id)}">${ic('check')}${done ? 'Сделано' : 'Сделал'}</button></div>
+    </article>`; }).join('')}</div>`
+    : `<div class="empty">${ic('play')}<div>Видео появятся здесь, когда ты добавишь их в папку video/${x.id}</div></div>`}
+  </div>`;
+}
+on('homeSec', (el) => openRoute({ name: 'homesec', sec: el.dataset.sec }));
+on('vidDone', (el) => { const r = dailyRec(today()); const k = 'v_' + el.dataset.id; put('daily', { ...r, [k]: !r[k] }, 'daily'); render(); });
+// длительность видео — из самого файла
+document.addEventListener('loadedmetadata', (ev) => {
+  const v = ev.target; if (!v.dataset?.vid) return;
+  const out = document.querySelector(`[data-dur="${CSS.escape(v.dataset.vid)}"]`);
+  if (out && isFinite(v.duration)) out.textContent = `${Math.floor(v.duration / 60)}:${String(Math.round(v.duration % 60)).padStart(2, '0')}`;
+}, true);
+// офлайн-видео: проверяем кэш и докачиваем в фоне; прогресс показываем во вкладке «Дома»
+// перерисовываем только список разделов — открытый раздел не трогаем, чтобы не прервать видео
+onVideoState(() => { if (ui.tab === 'fit' && ui.sub.fit === 'home' && !ui.route) render(); });
+refreshCached().then(() => setTimeout(syncVideos, 2500));
+addEventListener('online', () => syncVideos());
+
 on('startHome', (el) => { const s = createSession(el.dataset.id, today()); openRoute({ name: 'session', id: s.id }); });
 on('editHome', (el) => {
   const h = el.dataset.id ? get('homePrograms', el.dataset.id) : null;
