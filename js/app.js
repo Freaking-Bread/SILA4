@@ -20,7 +20,7 @@ function render(opts = {}) {
   const cur = ui.sub[ui.tab];
   subnav.hidden = !!ui.route;
   const cityTabs = fit ? '' : `<div class="seg citytabs">${[['rome', SHOW_MONEY ? 'Рим €' : 'Рим'], ['karaganda', SHOW_MONEY ? 'Караганда ₸' : 'Караганда']].map(([k, l]) => `<button class="${(state.profile.city === 'rome' ? 'rome' : 'karaganda') === k ? 'on' : ''}" data-a="city" data-city="${k}">${l}</button>`).join('')}</div>`;
-  subnav.innerHTML = cityTabs + subs.map(([k, label, icon]) => `<button class="chip ${k === cur ? 'on' : ''}" data-a="sub" data-tab="${ui.tab}" data-sub="${k}">${ic(icon)}${label}</button>`).join('');
+  subnav.innerHTML = subs.map(([k, label, icon]) => `<button class="chip ${k === cur ? 'on' : ''}" data-a="sub" data-tab="${ui.tab}" data-sub="${k}">${ic(icon)}${label}</button>`).join('') + cityTabs;
   const html = fit ? renderFit() : renderFood();
   view.innerHTML = html;
   if (!opts.scroll) view.firstElementChild?.style.setProperty('animation', 'none');

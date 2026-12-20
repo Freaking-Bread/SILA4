@@ -448,7 +448,7 @@ button.li:hover, .li.tap:hover { background: var(--s2); }
 .ing + .ing { margin-top: 6px; }
 .results { max-height: 300px; overflow-y: auto; margin-top: 8px; }
 
-.citytabs { flex: none; margin-right: 4px; }
+.citytabs { flex: none; margin-left: auto; }
 .citytabs button.on { background: var(--food); color: #1A0D00; box-shadow: none; }
 
 /* ---------- миниатюры блюд ---------- */

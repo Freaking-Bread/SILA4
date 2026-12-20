@@ -544,24 +544,34 @@ function recordsView() {
 
 // ================= ДОМА =================
 function dailyRec(date) { return get('daily', 'd_' + date) || { id: 'd_' + date, date }; }
+// «Пресс» в ежедневной карточке и видео раздела «Пресс» — одна и та же отметка
+const isPress = (k) => k.startsWith('v_press/');
+const absDone = (r) => !!r.abs || Object.keys(r).some((k) => isPress(k) && r[k]);
+function toggleAbs() {
+  const r = dailyRec(today()), v = !absDone(r), next = { ...r, abs: v };
+  for (const k of [...Object.keys(r).filter(isPress), ...videosOf('press').map((x) => 'v_' + x.id)]) next[k] = v;
+  put('daily', next, 'daily'); render();
+}
+// Цвет дня: меньше 25 отжиманий — оранжевый, 25–35 — зелёный, больше 35 — синий, ничего — серый.
+// Только пресс: в день без отжиманий (вт, сб) — зелёный, в обычный — бледно-зелёный.
+function dayColor(iso) {
+  const r = get('daily', 'd_' + iso); if (!r) return 'var(--s3)';
+  if (r.pushups > 0) return r.pushups < 25 ? '#FF9F43' : r.pushups > 35 ? '#4DA3FF' : 'var(--acc)';
+  if (!absDone(r)) return 'var(--s3)';
+  return HOME_DAILY.find((h) => h.id === 'pushups').skipDays.includes(dow(iso)) ? 'var(--acc)' : 'rgba(215,255,58,.35)';
+}
 function dailyCard() {
   const t = today(), d = dow(t), rec = dailyRec(t);
   const days = Array.from({ length: 7 }, (_, i) => addDays(t, i - 6));
-  const doneDay = (iso) => {
-    const r = get('daily', 'd_' + iso); if (!r) return 0;
-    const need = HOME_DAILY.filter((h) => !h.skipDays.includes(dow(iso)));
-    const ok = need.filter((h) => (h.id === 'pushups' ? r.pushups > 0 : r[h.id])).length;
-    return ok === need.length ? 2 : ok ? 1 : 0;
-  };
   const best = Math.max(0, ...live('daily').map((r) => r.pushups || 0));
   return `<section class="hero dayhero">
     <img class="dayhero__ic" src="img/ui/calendar.webp" alt="">
     <div class="kicker">Каждый день</div><h1>Дома</h1>
-    <div class="row" style="gap:6px;margin:10px 0 4px">${days.map((iso) => { const v = doneDay(iso); return `<div style="flex:1;text-align:center"><div class="dim small">${RU_DOW_S[dow(iso)]}</div>
-      <div style="height:8px;border-radius:6px;margin-top:4px;background:${v === 2 ? 'var(--acc)' : v === 1 ? 'rgba(215,255,58,.35)' : 'var(--s3)'}"></div></div>`; }).join('')}</div>
+    <div class="row" style="gap:6px;margin:10px 0 4px">${days.map((iso) => `<div style="flex:1;text-align:center"><div class="dim small">${RU_DOW_S[dow(iso)]}</div>
+      <div style="height:8px;border-radius:6px;margin-top:4px;background:${dayColor(iso)}"></div></div>`).join('')}</div>
     ${HOME_DAILY.map((h) => {
       const skip = h.skipDays.includes(d);
-      const val = h.id === 'pushups' ? rec.pushups : rec[h.id];
+      const val = h.id === 'pushups' ? rec.pushups : absDone(rec);
       return `<div class="card" style="margin-top:10px;padding:12px">
         <div class="row between"><div class="grow"><b>${esc(h.name)}</b> <span class="muted small">${h.target} ${esc(h.unit)}</span></div>
           <button class="iconbtn" data-a="tech" data-ex="${h.ex}" data-name="${esc(h.name)}">${ic('info')}</button></div>
@@ -579,7 +589,7 @@ on('dailyPush', () => {
   if (!v) return;
   put('daily', { ...dailyRec(today()), pushups: v }, 'daily'); render(); toast('Отжимания записаны');
 });
-on('dailyToggle', (el) => { const r = dailyRec(today()); put('daily', { ...r, [el.dataset.k]: !r[el.dataset.k] }, 'daily'); render(); });
+on('dailyToggle', toggleAbs);
 
 // Разделы домашних тренировок: файлы лежат в media/<id>/ и работают без интернета
 const HOME_SECS = [
@@ -626,7 +636,7 @@ function homeSecView(id) {
         <div class="hero2__meta"><span>${secCount(vids)}</span>${totalMB(vids) >= 1 ? `<span>${fmt(totalMB(vids), 0)} МБ</span>` : ''}</div></div>
       <img class="hero2__ic" src="${x.ic}" alt="" style="width:120px;top:14px;bottom:auto;right:6px">
     </section>
-    ${vids.length ? `<div class="vlist">${vids.map((v) => { const done = rec['v_' + v.id]; return `<article class="vcard">
+    ${vids.length ? `<div class="vlist">${vids.map((v) => { const done = x.id === 'press' ? absDone(rec) : rec['v_' + v.id]; return `<article class="vcard">
       ${v.kind === 'image' ? `<a href="${esc(v.src)}" target="_blank" rel="noopener"><img class="vimg" src="${esc(v.src)}" alt="${esc(v.title)}" loading="lazy"></a>` : `<video controls playsinline preload="metadata" src="${esc(v.src)}#t=0.1" data-vid="${esc(v.id)}"></video>`}
       <div class="vcard__b"><div class="grow"><b>${esc(v.title)}</b><div class="muted small"><span data-dur="${esc(v.id)}"></span>${vstate.cached.has(v.id) ? ' · без интернета' : ''}</div></div>
         <button class="btn sm ${done ? 'pri' : ''}" data-a="vidDone" data-id="${esc(v.id)}">${ic('check')}${done ? 'Сделано' : 'Сделал'}</button></div>
@@ -635,7 +645,7 @@ function homeSecView(id) {
   </div>`;
 }
 on('homeSec', (el) => openRoute({ name: 'homesec', sec: el.dataset.sec }));
-on('vidDone', (el) => { const r = dailyRec(today()); const k = 'v_' + el.dataset.id; put('daily', { ...r, [k]: !r[k] }, 'daily'); render(); });
+on('vidDone', (el) => { const r = dailyRec(today()); const k = 'v_' + el.dataset.id; if (isPress(k)) return toggleAbs(); put('daily', { ...r, [k]: !r[k] }, 'daily'); render(); });
 // длительность видео — из самого файла
 document.addEventListener('loadedmetadata', (ev) => {
   const v = ev.target; if (!v.dataset?.vid) return;
