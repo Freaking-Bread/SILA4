@@ -983,3 +983,8 @@ body.mode-home .chip.on { background: var(--home); border-color: var(--home); co
 .dish__ic.pick.busy { position: relative; }
 .dish__ic.pick.busy::after { content: ''; position: absolute; inset: 0; margin: auto; width: 22px; height: 22px; border-radius: 50%; border: 2.5px solid rgba(255,255,255,.25); border-top-color: var(--food); animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* шаги задним числом: выбор дня */
+.sday button { padding: 6px 11px; font-size: 13px; }
+.bars .hit { fill: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.bars .bar.sel { fill: #fff; }

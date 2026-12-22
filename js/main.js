@@ -225,17 +225,26 @@ on('achInfo', (el) => {
 });
 
 // ---------------- графики ----------------
-function barChart(pts, goal) {
+function barChart(pts, goal) { // p.day — по тапу на столбик выбирается этот день
   const W = 320, H = 120, pb = 18, max = Math.max(goal || 0, ...pts.map((p) => p.y)) * 1.1 || 1;
   const bw = (W - 8) / pts.length;
   const Y = (v) => (H - pb) * (1 - v / max);
   return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" class="bars">
     ${goal ? `<line class="goal" x1="0" x2="${W}" y1="${Y(goal)}" y2="${Y(goal)}"/>` : ''}
     ${pts.map((p, i) => { const h = Math.max(p.y ? 3 : 0, (H - pb) - Y(p.y)); return `<rect class="bar ${p.cls || ''}" x="${4 + i * bw + bw * 0.18}" y="${(H - pb) - h}" width="${bw * 0.64}" height="${h}" rx="3" style="--i:${i}"/>
-      <text class="axis-t" x="${4 + i * bw + bw / 2}" y="${H - 4}" text-anchor="middle">${esc(p.x)}</text>`; }).join('')}
+      <text class="axis-t" x="${4 + i * bw + bw / 2}" y="${H - 4}" text-anchor="middle">${esc(p.x)}</text>${p.day ? `<rect class="hit" data-a="stepsDay" data-day="${p.day}" x="${4 + i * bw}" y="0" width="${bw}" height="${H}"/>` : ''}`; }).join('')}
   </svg></div>`;
 }
 const ring = (pct, cls = '') => { const r = 26, c = 2 * Math.PI * r; return `<svg class="mring ${cls}" viewBox="0 0 64 64"><circle cx="32" cy="32" r="${r}" class="mring__bg"/><circle cx="32" cy="32" r="${r}" class="mring__fg" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - Math.min(1, pct))}"/></svg>`; };
+
+// Шаги можно вписать задним числом (последние 14 дней). Выбор дня сам возвращается к «сегодня» через 10 минут.
+let stepsPick = null;
+function stepsDay() {
+  const t = today();
+  if (!stepsPick || Date.now() - stepsPick.at > 10 * 60e3 || stepsPick.d >= t || stepsPick.d < addDays(t, -13)) { stepsPick = null; return t; }
+  return stepsPick.d;
+}
+const dayName = (d) => (d === today() ? 'сегодня' : d === addDays(today(), -1) ? 'вчера' : dateShort(d));
 
 // ---------------- экран ----------------
 export function renderMain() {
@@ -268,7 +277,8 @@ export function renderMain() {
 
   // 14 дней шагов
   const sDays = Array.from({ length: 14 }, (_, i) => addDays(today(), i - 13));
-  const sPts = sDays.map((d) => ({ x: d === today() ? 'сег' : RU_DOW_S[dow(d)].toLowerCase(), y: stepsOn(d), cls: (stepsOn(d) >= STEP_GOAL ? 'ok' : '') + (d === today() ? ' now' : '') }));
+  const sd = stepsDay(), stepsS = stepsOn(sd);
+  const sPts = sDays.map((d) => ({ day: d, x: d === today() ? 'сег' : RU_DOW_S[dow(d)].toLowerCase(), y: stepsOn(d), cls: (stepsOn(d) >= STEP_GOAL ? 'ok' : '') + (d === today() ? ' now' : '') + (d === sd ? ' sel' : '') }));
 
   return `<div class="page main">
     <section class="mhero">
@@ -315,13 +325,13 @@ export function renderMain() {
         <div class="bmi__l num"><span>18,5</span><span>25</span><span>30</span></div></div>
     </div>
 
-    <div class="sec"><h2>Шаги</h2><span class="muted small">цель ${nf(STEP_GOAL)}</span></div>
+    <div class="sec"><h2>Шаги</h2><div class="seg sday">${[[addDays(today(), -1), 'Вчера'], [today(), 'Сегодня']].map(([d, l]) => `<button class="${sd === d ? 'on' : ''}" data-a="stepsDay" data-day="${d}">${l}</button>`).join('')}</div></div>
     <div class="card msteps">
       <div class="row" style="gap:14px">
-        <div class="mring__w">${ring(stepsT / STEP_GOAL, 'violet')}<span class="num">${Math.round(stepsT / STEP_GOAL * 100)}%</span></div>
-        <div class="grow"><div class="mbig num">${nf(stepsT)}</div><div class="muted small" id="stepsK">≈ ${nf(stepsKcal(stepsT, w, pr.height))} ккал на ходьбу</div></div>
+        <div class="mring__w">${ring(stepsS / STEP_GOAL, 'violet')}<span class="num">${Math.round(stepsS / STEP_GOAL * 100)}%</span></div>
+        <div class="grow"><div class="mbig num">${nf(stepsS)}</div><div class="muted small" id="stepsK">≈ ${nf(stepsKcal(stepsS, w, pr.height))} ккал на ходьбу</div><div class="muted small">${sd === today() ? `цель ${nf(STEP_GOAL)}` : `за ${dayName(sd)}${sd === addDays(today(), -1) ? '' : ', ' + RU_DOW_S[dow(sd)].toLowerCase()}`}</div></div>
       </div>
-      <div class="row" style="gap:8px;margin-top:12px"><input class="input num grow" id="stepsIn" inputmode="numeric" placeholder="Шагов за сегодня" value="${stepsT || ''}" autocomplete="off"><button class="btn violet" data-a="saveSteps">${ic('check')}Сохранить</button></div>
+      <div class="row" style="gap:8px;margin-top:12px"><input class="input num grow" id="stepsIn" inputmode="numeric" placeholder="Шагов за ${dayName(sd)}" value="${stepsS || ''}" autocomplete="off"><button class="btn violet" data-a="saveSteps">${ic('check')}Сохранить</button></div>
       ${sPts.some((p) => p.y) ? barChart(sPts, STEP_GOAL) : ''}
     </div>
 
@@ -350,14 +360,16 @@ on('mWeight', () => {
   render(); toast('Вес записан');
 });
 on('mWeightFocus', () => { const i = $('#mwIn'); i?.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => i?.focus(), 350); });
-on('mStepsFocus', () => { const i = $('#stepsIn'); i?.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => i?.focus(), 350); });
+on('stepsDay', (el) => { const d = el.dataset.day; stepsPick = d === today() ? null : { d, at: Date.now() }; render(); });
+on('mStepsFocus', () => { stepsPick = null; render(); const i = $('#stepsIn'); i?.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => i?.focus(), 350); });
 // шаги хранятся в той же дневной записи, что и домашние упражнения (d_<дата>.steps)
 on('saveSteps', () => {
   const v = parseInt(($('#stepsIn').value || '').replace(/\D/g, ''), 10) || 0;
   if (v > 100000) { toast('Слишком много шагов'); return; }
-  const id = 'd_' + today();
-  put('daily', { ...(get('daily', id) || { id, date: today() }), steps: v }, 'daily');
-  render(); toast(v ? 'Шаги записаны' : 'Шаги очищены');
+  const d = stepsDay(), id = 'd_' + d, when = d === today() ? '' : ' за ' + dayName(d);
+  put('daily', { ...(get('daily', id) || { id, date: d }), steps: v }, 'daily');
+  if (stepsPick) stepsPick.at = Date.now();
+  render(); toast(v ? 'Шаги записаны' + when : 'Шаги очищены' + when);
 });
 export function onStepsInput(inp) {
   const v = parseInt((inp.value || '').replace(/\D/g, ''), 10) || 0;
