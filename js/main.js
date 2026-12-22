@@ -247,18 +247,18 @@ export function renderMain() {
       ${sPts.some((p) => p.y) ? barChart(sPts, STEP_GOAL) : ''}
     </div>
 
-    <div class="sec"><h2>Прогресс</h2></div>
-    <div class="card mprog">${prog.map((p) => `<div class="mpr t-${p.c}"><div class="row between small"><span>${p.l}</span><b class="num ${p.over ? 'down' : ''}">${p.txt}</b></div><div class="mpr__bar"><i style="width:${Math.min(100, p.v * 100)}%"></i></div></div>`).join('')}</div>
-
     <div class="sec"><h2>Цели</h2><button class="btn sm ghost" data-a="mGoals">${ic('edit')}</button></div>
     <div class="card mgoals">${goals.map((g) => `<div class="mgoal">${ic('target')}<span>${esc(g)}</span></div>`).join('')}</div>
+
+    <div class="sec"><h2>Прогресс</h2></div>
+    <div class="card mprog">${prog.map((p) => `<div class="mpr t-${p.c}"><div class="row between small"><span>${p.l}</span><b class="num ${p.over ? 'down' : ''}">${p.txt}</b></div><div class="mpr__bar"><i style="width:${Math.min(100, p.v * 100)}%"></i></div></div>`).join('')}</div>
 
     ${achShelf()}
   </div>`;
 }
 function defaultGoals(t) {
   const pr = state.profile;
-  return [`Вес ${fmt(pr.goalMin, 1)}–${fmt(pr.goalMax, 1)} кг`, t.mode === 'cut' ? 'Сбросить жир и сохранить мышцы' : 'Набрать мышечную массу', `Белок ${t.p} г в день`, '3 тренировки в зале в неделю'];
+  return [`Вес ${fmt(pr.goalMin, 1)}–${fmt(pr.goalMax, 1)} кг`, t.mode === 'cut' ? 'Сбросить жир и сохранить мышцы' : 'Набрать мышечную массу'];
 }
 
 // ---------------- действия ----------------
