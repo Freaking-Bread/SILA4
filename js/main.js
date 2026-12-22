@@ -64,17 +64,17 @@ export function streaks() {
   };
 }
 // Уровни персонажа (картинки img/avatar/lvlN.webp — из его макета, tools/cut-levels.py).
-// Опыт: тренировка в зале +3, день домашней тренировки +1.
-export const XP_GYM = 3, XP_HOME = 1;
+// Опыт: 1 тренировка в зале = 1 опыт, 4 домашние тренировки = 1 опыт.
+export const XP_GYM = 1, XP_HOME = 0.25;
 export const LEVELS = [
   { xp: 0, name: 'Новичок', look: 'Новогодние пижамные штаны' },
-  { xp: 10, name: 'В деле', look: 'Серые спортивные штаны' },
-  { xp: 25, name: 'Стабильный', look: 'Штаны в синюю клетку' },
-  { xp: 45, name: 'Крепкий', look: 'Штаны в красную клетку' },
-  { xp: 75, name: 'Атлет', look: 'Пижамные штаны с котиками' },
-  { xp: 110, name: 'Мощь', look: 'Бежевые джоггеры' },
-  { xp: 155, name: 'Машина', look: 'Шорты MUSCLEGUYS' },
-  { xp: 210, name: 'Король', look: 'Корона и золотые боксеры' },
+  { xp: 8, name: 'В деле', look: 'Серые спортивные штаны' },
+  { xp: 20, name: 'Стабильный', look: 'Штаны в синюю клетку' },
+  { xp: 36, name: 'Крепкий', look: 'Штаны в красную клетку' },
+  { xp: 56, name: 'Атлет', look: 'Пижамные штаны с котиками' },
+  { xp: 80, name: 'Мощь', look: 'Бежевые джоггеры' },
+  { xp: 110, name: 'Машина', look: 'Шорты MUSCLEGUYS' },
+  { xp: 150, name: 'Король', look: 'Корона и золотые боксеры' },
 ];
 const lvlImg = (n) => `img/avatar/lvl${n}.webp`;
 export function xp() {
@@ -86,7 +86,8 @@ export function xp() {
   const need = next ? next.xp - total : 0;
   return { total, homeDays, gym, level, next, need, pct: next ? (total - cur.xp) / (next.xp - cur.xp) : 1 };
 }
-const howMany = (need) => `${need} ${plural(need, 'опыт', 'опыта', 'опыта')} — это ≈ ${Math.ceil(need / XP_GYM)} ${plural(Math.ceil(need / XP_GYM), 'тренировка', 'тренировки', 'тренировок')} в зале или ${need} ${plural(need, 'день', 'дня', 'дней')} дома`;
+const xpFmt = (v) => fmt(Math.round(v * 100) / 100, 2);
+const howMany = (need) => { const g = Math.ceil(need / XP_GYM - 1e-9), h = Math.ceil(need / XP_HOME - 1e-9); return `${xpFmt(need)} ${plural(Math.ceil(need), 'опыт', 'опыта', 'опыта')} — это ${g} ${plural(g, 'тренировка', 'тренировки', 'тренировок')} в зале или ${h} ${plural(h, 'тренировка', 'тренировки', 'тренировок')} дома`; };
 
 // Просмотр уровней: большая картинка + лента всех уровней, можно полистать будущие
 let lvlPick = null;
@@ -126,7 +127,7 @@ function levelsInner(x) {
     <div class="lvinfo"><div class="kicker">Уровень ${n}${cur ? ' · сейчас' : got ? ' · пройден' : ''}</div><h3>${esc(L.name)}</h3><div class="muted">${esc(L.look)}</div>
       ${cur && x.next ? `<div class="lvneed">До уровня ${n + 1}: ${howMany(x.need)}</div>` : !got ? `<div class="lvneed">Осталось ${howMany(need)}</div>` : cur ? '<div class="lvneed">Максимальный уровень</div>' : ''}</div>
     <div class="lvstrip">${LEVELS.map((l, i) => `<button class="lvt ${i + 1 === n ? 'on' : ''} ${i + 1 <= x.level ? 'got' : ''}" data-lv="${i + 1}"><img src="${lvlImg(i + 1)}" alt="" loading="lazy"><span>${i + 1}</span></button>`).join('')}</div>
-    <div class="lvxp"><span>${ic('dumbbell')}Зал <b>+${XP_GYM}</b></span><span>${ic('home')}Дома <b>+${XP_HOME}</b></span><span>Всего <b>${x.total}</b></span></div>`;
+    <div class="lvxp"><span>${ic('dumbbell')}1 в зале <b>= 1</b></span><span>${ic('home')}4 дома <b>= 1</b></span><span>Опыт <b>${xpFmt(x.total)}</b></span></div>`;
 }
 on('levels', () => levelsSheet());
 on('lvNext', () => { const x = xp(); levelsSheet(Math.min(LEVELS.length, x.level + 1)); });
@@ -271,7 +272,7 @@ export function renderMain() {
 
   return `<div class="page main">
     <section class="mhero">
-      <button class="mhero__lvl" data-a="levels"><span class="kicker">Ур. ${x.level}</span><div class="xpbar"><i style="width:${Math.round(x.pct * 100)}%"></i></div><span class="muted small num">${x.next ? `ещё ${x.need} оп.` : 'макс.'}</span></button>
+      <button class="mhero__lvl" data-a="levels"><span class="kicker">Ур. ${x.level}</span><div class="xpbar"><i style="width:${Math.round(x.pct * 100)}%"></i></div><span class="muted small num">${x.next ? `${xpFmt(x.total)} из ${x.next.xp}` : 'макс.'}</span></button>
       <div class="mhero__stage">
         <div class="hud hud--l">
           <button class="hudc" data-a="mWeightFocus">${sk(w ? fmt(w, 1) : '—', 'кг')}<em>вес</em></button>
