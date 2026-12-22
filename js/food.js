@@ -696,28 +696,36 @@ on('mIngAdd', (el) => { const f = food(el.dataset.id); draft.ingredients.push({ 
 on('mIngDel', (el) => { draft.ingredients.splice(+el.dataset.k, 1); drawIngs(); });
 // Фото из галереи может приходить с задержкой (докачка из облака, сжатие) —
 // «Сохранить» ждёт его, чтобы новое блюдо не сохранилось без фото
+// Кнопку фото можно нажимать сколько угодно раз — учитывается последний выбор.
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const withTimeout = (p, ms) => Promise.race([p, sleep(ms).then(() => { throw new Error('timeout'); })]);
 on('mealPhoto', async (el) => {
-  const d = draft;
-  const job = (async () => {
-    const file = await pickFile('image/*'); if (!file) return null;
-    el.classList.add('busy');
-    try { return await compressImage(file, 600, 0.8); } finally { el.classList.remove('busy'); }
-  })();
-  d._photoJob = job;
-  const blob = await job.catch(() => null);
-  if (d._photoJob === job) d._photoJob = null;
-  if (!blob) { if (d === draft && !d._newPhoto) toast('Фото не загрузилось'); return; }
+  const d = draft, my = (d._pickSeq || 0) + 1;
+  d._pickSeq = my; d._picking = 'pick'; d._pickAt = Date.now();
+  const mine = () => d._pickSeq === my;
+  const file = await pickFile('image/*');
+  if (!mine()) return;
+  if (!file) { d._picking = null; return; }
+  d._picking = 'file'; d._pickAt = Date.now(); el.classList.add('busy');
+  let blob = null;
+  try { blob = await withTimeout(compressImage(file, 600, 0.8), 20000); } catch {}
+  if (!blob && /jpe?g|png|webp/i.test(file.type) && file.size < 4e6) blob = file; // не получилось ужать — берём как есть
+  el.classList.remove('busy');
+  if (!mine()) return;
+  d._picking = null;
+  if (!blob) { toast('Не удалось открыть это фото — попробуй другое'); return; }
   d._newPhoto = blob;
   if (d === draft) el.innerHTML = `<img class="ph" src="${URL.createObjectURL(blob)}" alt="">`;
 });
 on('saveMeal', async (btn) => {
   if (btn.disabled) return;
-  if (draft._photoJob) {
-    btn.disabled = true; const label = btn.innerHTML; btn.textContent = 'Жду фото…';
-    const blob = await Promise.race([draft._photoJob.catch(() => null), new Promise((r) => setTimeout(() => r('timeout'), 30000))]);
-    btn.disabled = false; btn.innerHTML = label; draft._photoJob = null;
-    if (blob === 'timeout') { toast('Фото не успело загрузиться — выбери ещё раз'); return; }
-    if (blob) draft._newPhoto = blob; // null — выбор фото отменили, сохраняем как есть
+  // фото ещё в пути: ждём — 6 с, пока файл не пришёл, и до 25 с, пока он ужимается
+  if (draft._picking) {
+    const d = draft; btn.disabled = true; const label = btn.innerHTML; btn.textContent = 'Жду фото…';
+    while (d._picking && Date.now() - d._pickAt < (d._picking === 'file' ? 25000 : 6000)) await sleep(150);
+    btn.disabled = false; btn.innerHTML = label;
+    if (d !== draft) return;
+    if (d._picking) { d._picking = null; toast('Фото не пришло — выбери ещё раз или нажми «Сохранить» без него'); return; }
   }
   draft.name = $('#mName').value.trim();
   draft.yield = Math.max(1, parseInt($('#mYield').value, 10) || 1);
@@ -735,7 +743,7 @@ on('saveMeal', async (btn) => {
   Object.assign(draft, withKind(draft, draft._kind || kindOf(draft)));
   const cs = $$('[data-mc].on').map((b) => b.dataset.mc);
   if (cs.length && cs.length < MCITY.length) draft.cities = cs; else delete draft.cities; // оба города = без ограничения
-  delete draft._newPhoto; delete draft._photoJob; delete draft._kind; delete draft.slots;
+  delete draft._newPhoto; delete draft._picking; delete draft._pickSeq; delete draft._pickAt; delete draft._kind; delete draft.slots;
   put('meals', draft, 'meals');
   closeSheet(); render(); toast('Блюдо сохранено');
 });

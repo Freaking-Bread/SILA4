@@ -120,13 +120,32 @@ export async function compressImage(file, max = 1000, q = 0.82) {
   return new Promise((res) => c.toBlob(res, 'image/jpeg', q));
 }
 
+// Поле выбора файла держим в документе, пока не придёт ответ: на iPhone Safari
+// иначе может «потерять» фото из галереи (событие change не приходит).
+let picker = null;
 export function pickFile(accept = 'image/*', capture = false) {
+  picker?.finish(null); // прошлый выбор, который так и не ответил, закрываем
   return new Promise((res) => {
     const inp = document.createElement('input');
     inp.type = 'file'; inp.accept = accept;
     if (capture) inp.setAttribute('capture', 'environment');
-    inp.onchange = () => res(inp.files[0] || null);
-    inp.addEventListener('cancel', () => res(null)); // закрыли выбор без фото
+    inp.style.cssText = 'position:fixed;left:-200px;top:0;width:1px;height:1px;opacity:0';
+    let done = false;
+    const finish = (f) => {
+      if (done) return; done = true; res(f);
+      removeEventListener('focus', onBack); document.removeEventListener('visibilitychange', onBack);
+      if (picker?.inp === inp) picker = null;
+      setTimeout(() => inp.remove(), 1000);
+    };
+    // запасной путь: вернулись на страницу, файл в поле уже есть, а события не было
+    const check = () => { if (inp.files?.length) finish(inp.files[0]); };
+    const onBack = () => { if (!document.hidden) [300, 1200, 3000].forEach((t) => setTimeout(check, t)); };
+    inp.addEventListener('change', check);
+    inp.addEventListener('input', check);
+    inp.addEventListener('cancel', () => finish(null)); // закрыли выбор без фото
+    addEventListener('focus', onBack); document.addEventListener('visibilitychange', onBack);
+    document.body.appendChild(inp);
+    picker = { inp, finish };
     inp.click();
   });
 }
