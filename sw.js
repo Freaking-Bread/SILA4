@@ -1,5 +1,5 @@
 // Service worker: офлайн-режим. Оболочка и картинки — из кэша (мгновенно), обновление — в фоне.
-const CACHE = 'sila4-v36';
+const CACHE = 'sila4-v37';
 const SHELL = [
  "./",
  "index.html",
@@ -21,6 +21,7 @@ const SHELL = [
  "js/fit.js",
  "js/food.js",
  "js/foods.js",
+ "js/main.js",
  "js/muscles.js",
  "js/nav.js",
  "js/nutrition.js",
@@ -149,7 +150,9 @@ const SHELL = [
  "img/ui/lungs.webp",
  "img/ui/man.webp",
  "img/ui/trophy.webp",
- "img/ui/wind.webp"
+ "img/ui/wind.webp",
+ "img/avatar/stage1-blink.png",
+ "img/avatar/stage1.png"
 ];
 
 self.addEventListener('install', (e) => {

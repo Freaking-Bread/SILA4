@@ -12,3 +12,6 @@ export const DISH_ICON = {
   m_mc_chicken: 'hamburger', m_poke_ilove: 'green_salad', m_mc_double_chicken_bbq: 'hamburger',
   m_rice_porridge: 'cooked_rice', m_semolina: 'custard', m_millet: 'sheaf_of_rice', m_oat_milk: 'glass_of_milk',
 };
+
+// Иконки продуктов, которые записываются в дневник напрямую («Мужское здоровье», снэки)
+export const FOOD_ICON = { beet: 'beet', garlic: 'garlic', banana: 'banana', egg: 'egg', pomegranate: 'pomegranate', grana_snack: 'cheese_wedge' };

@@ -4,6 +4,7 @@ import { PROGRAMS, RUN_PLANS, HOME_DAILY, programSets } from './program.js';
 import { EXERCISES, MUSCLES_RU, exInfo, ytLink } from './exercises.js';
 import { muscleMap } from './muscles.js';
 import { vstate, videosOf, totalMB, refreshCached, syncVideos, onVideoState } from './vcache.js';
+import { VIDEOS } from './videos.js';
 import {
   programById, allPrograms, alternateIndex, lastSets, compareSet, exStatus, STATUS, sessionAdvice,
   records, seriesFor, sessionVolume, setScore, exMetric,
@@ -14,7 +15,7 @@ import { esc, ic, on, openSheet, closeSheet, sheetHead, toast, lineChart, fmt, d
 
 export const FIT_SUBS = [
   ['today', 'Сегодня', 'bolt'], ['program', 'Программа', 'book'],
-  ['history', 'История', 'history'], ['records', 'Рекорды', 'trophy'], ['home', 'Дома', 'home'],
+  ['history', 'История', 'history'], ['records', 'Рекорды', 'trophy'],
 ];
 
 const kg = (x) => x == null ? '' : fmt(x, 2);
@@ -29,14 +30,19 @@ const exCount = (p) => p.blocks.reduce((t, b) => t + b.items.length, 0);
 export function renderFit() {
   if (ui.route?.name === 'session') return sessionView(ui.route.id);
   if (ui.route?.name === 'result') return resultView(ui.route.id);
-  if (ui.route?.name === 'homesec') return homeSecView(ui.route.sec);
   const sub = ui.sub.fit;
   if (sub === 'program') return programView();
   if (sub === 'run') return runView();
   if (sub === 'history') return historyView();
   if (sub === 'records') return recordsView();
-  if (sub === 'home') return homeView();
   return todayView();
+}
+// Вкладка «Дома»: ежедневные упражнения, календарь и разделы с видео
+export function renderHome() {
+  if (ui.route?.name === 'session') return sessionView(ui.route.id);
+  if (ui.route?.name === 'result') return resultView(ui.route.id);
+  if (ui.route?.name === 'homesec') return homeSecView(ui.route.sec);
+  return homeView();
 }
 
 // ================= СЕГОДНЯ =================
@@ -544,6 +550,12 @@ function recordsView() {
 
 // ================= ДОМА =================
 function dailyRec(date) { return get('daily', 'd_' + date) || { id: 'd_' + date, date }; }
+// Был ли день домашней тренировки: отжимания, пресс или любое видео (шаги не считаются)
+export function homeDone(iso) {
+  const r = get('daily', 'd_' + iso); if (!r) return false;
+  return r.pushups > 0 || Object.keys(r).some((k) => (k === 'abs' || k.startsWith('v_')) && r[k]);
+}
+export const firstHomeDate = () => live('daily').filter((r) => homeDone(r.date)).map((r) => r.date).sort()[0] || null;
 // «Пресс» в ежедневной карточке и видео раздела «Пресс» — одна и та же отметка
 const isPress = (k) => k.startsWith('v_press/');
 const absDone = (r) => !!r.abs || Object.keys(r).some((k) => isPress(k) && r[k]);
@@ -552,23 +564,62 @@ function toggleAbs() {
   for (const k of [...Object.keys(r).filter(isPress), ...videosOf('press').map((x) => 'v_' + x.id)]) next[k] = v;
   put('daily', next, 'daily'); render();
 }
-// Цвет дня: меньше 25 отжиманий — оранжевый, 25–35 — зелёный, больше 35 — синий, ничего — серый.
-// Только пресс: в день без отжиманий (вт, сб) — зелёный, в обычный — бледно-зелёный.
-function dayColor(iso) {
-  const r = get('daily', 'd_' + iso); if (!r) return 'var(--s3)';
-  if (r.pushups > 0) return r.pushups < 25 ? '#FF9F43' : r.pushups > 35 ? '#4DA3FF' : 'var(--acc)';
-  if (!absDone(r)) return 'var(--s3)';
-  return HOME_DAILY.find((h) => h.id === 'pushups').skipDays.includes(dow(iso)) ? 'var(--acc)' : 'rgba(215,255,58,.35)';
+// Цвет дня: норма (25–35 отжиманий или «Сделал») — зелёный, больше 35 — синий, меньше 25 — оранжевый,
+// без отжиманий, но с прессом/видео — бледно-зелёный (во вт и сб, когда отжимания не нужны, — зелёный),
+// пропущенный день — приглушённый красный, будущие и дни до начала — нейтральные.
+function dayState(iso) {
+  const t = today();
+  if (iso > t) return 'future';
+  const r = get('daily', 'd_' + iso);
+  if (r?.pushups > 0) return r.pushups < 25 ? 'low' : r.pushups > 35 ? 'high' : 'ok';
+  if (homeDone(iso)) return HOME_DAILY.find((h) => h.id === 'pushups').skipDays.includes(dow(iso)) ? 'ok' : 'part';
+  if (iso === t) return 'today';
+  const first = firstHomeDate();
+  return !first || iso < first ? 'none' : 'miss';
 }
+const DAY_LABEL = { ok: 'норма', high: 'больше нормы', low: 'меньше нормы', part: 'частично', miss: 'пропуск', today: 'сегодня', none: '', future: '' };
+let homeWeek = 0; // 0 — текущая неделя, -1 — прошлая…
+const monday = (iso) => addDays(iso, -((dow(iso) + 6) % 7));
+function homeCalendar() {
+  const start = addDays(monday(today()), homeWeek * 7);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
+  const canBack = homeWeek > -52;
+  return `<div class="hcal">
+    <div class="hcal__h"><button class="iconbtn" data-a="homeWeek" data-d="-1" ${canBack ? '' : 'disabled'} aria-label="Прошлая неделя">${ic('left')}</button>
+      <span>${homeWeek === 0 ? 'Эта неделя' : homeWeek === -1 ? 'Прошлая неделя' : `${dateShort(days[0])} — ${dateShort(days[6])}`}</span>
+      <button class="iconbtn" data-a="homeWeek" data-d="1" ${homeWeek < 0 ? '' : 'disabled'} aria-label="Следующая неделя">${ic('right')}</button></div>
+    <div class="hcal__d">${days.map((iso) => { const st = dayState(iso); return `<button class="hday ${st}${iso === today() ? ' is-today' : ''}" data-a="homeDay" data-d="${iso}" ${st === 'future' ? 'disabled' : ''} aria-label="${dateLong(iso)} ${DAY_LABEL[st]}">
+      <span class="hday__w">${RU_DOW_S[dow(iso)]}</span><b>${+iso.slice(8)}</b><i></i></button>`; }).join('')}</div>
+  </div>`;
+}
+on('homeWeek', (el) => { homeWeek = Math.min(0, homeWeek + +el.dataset.d); const c = $('.hcal'); if (c) c.outerHTML = homeCalendar(); });
+// Что сделано в выбранный день — только текст, без видео
+on('homeDay', (el) => {
+  const iso = el.dataset.d, r = get('daily', 'd_' + iso) || {};
+  const rows = [];
+  if (r.pushups > 0) rows.push(['Отжимания', `${r.pushups} раз`]);
+  if (absDone(r)) rows.push(['Пресс', 'сделано']);
+  const vids = Object.keys(r).filter((k) => k.startsWith('v_') && r[k] && !isPress(k)).map((k) => k.slice(2));
+  for (const id of vids) {
+    const v = VIDEOS.find((x) => x.id === id), sec = HOME_SECS.find((x) => x.id === (v?.sec || id.split('/')[0]));
+    rows.push([sec?.name || 'Видео', v?.title || id.split('/').pop().replace(/\.[^.]+$/, '')]);
+  }
+  const gym = live('sessions').filter((s) => s.done && s.date === iso);
+  for (const s of gym) rows.push(['Зал', programById(s.programId)?.title || 'Тренировка']);
+  if (r.steps > 0) rows.push(['Шаги', r.steps.toLocaleString('ru-RU')]);
+  const st = dayState(iso);
+  openSheet(`${sheetHead(`${RU_DOW[dow(iso)]}, ${dateShort(iso)}`)}
+    ${DAY_LABEL[st] && st !== 'today' ? `<div class="hdsum ${st}"><i></i>${DAY_LABEL[st]}</div>` : ''}
+    ${rows.length ? `<div class="hdlist">${rows.map(([a, b]) => `<div class="hdrow"><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join('')}</div>`
+      : `<div class="empty small" style="padding:18px 0">Ничего не отмечено</div>`}`);
+});
 function dailyCard() {
   const t = today(), d = dow(t), rec = dailyRec(t);
-  const days = Array.from({ length: 7 }, (_, i) => addDays(t, i - 6));
   const best = Math.max(0, ...live('daily').map((r) => r.pushups || 0));
   return `<section class="hero dayhero">
     <img class="dayhero__ic" src="img/ui/calendar.webp" alt="">
     <div class="kicker">Каждый день</div><h1>Дома</h1>
-    <div class="row" style="gap:6px;margin:10px 0 4px">${days.map((iso) => `<div style="flex:1;text-align:center"><div class="dim small">${RU_DOW_S[dow(iso)]}</div>
-      <div style="height:8px;border-radius:6px;margin-top:4px;background:${dayColor(iso)}"></div></div>`).join('')}</div>
+    ${homeCalendar()}
     ${HOME_DAILY.map((h) => {
       const skip = h.skipDays.includes(d);
       const val = h.id === 'pushups' ? rec.pushups : absDone(rec);
@@ -654,7 +705,7 @@ document.addEventListener('loadedmetadata', (ev) => {
 }, true);
 // офлайн-видео: проверяем кэш и докачиваем в фоне; прогресс показываем во вкладке «Дома»
 // перерисовываем только список разделов — открытый раздел не трогаем, чтобы не прервать видео
-onVideoState(() => { if (ui.tab === 'fit' && ui.sub.fit === 'home' && !ui.route) render(); });
+onVideoState(() => { if (ui.tab === 'home' && !ui.route) render(); });
 refreshCached().then(() => setTimeout(syncVideos, 2500));
 addEventListener('online', () => syncVideos());
 

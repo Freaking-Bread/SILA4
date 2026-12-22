@@ -2,34 +2,56 @@
 import { load, onChange, state, setObj } from './db.js';
 import { SEED_MEALS } from './foods.js';
 import { ensureSeeds, SHOW_MONEY } from './nutrition.js';
-import { ui, setRender, go } from './nav.js';
+import { ui, setRender, go, TABS } from './nav.js';
 import { actions, closeSheet, sheetOpen, ic, $ } from './ui.js';
-import { renderFit, FIT_SUBS, onSetInput, onSessDateChange, onHistEx, resumeTimerTick } from './fit.js';
+import { renderFit, renderHome, FIT_SUBS, onSetInput, onSessDateChange, onHistEx, resumeTimerTick } from './fit.js';
 import { renderFood, FOOD_SUBS, hydratePhotos, onChatGrams, onPantryInput, onFoodsQ, onMealsQ } from './food.js';
 import { settingsSheet } from './settings.js';
 import { startAutoSync, onSync } from './sync.js';
+import { renderMain, checkAchievements, onStepsInput } from './main.js';
 
 const view = $('#view'), subnav = $('#subnav');
 
+let lastTab = null;
 function render(opts = {}) {
-  const fit = ui.tab === 'fit';
-  document.body.classList.toggle('food-mode', !fit);
+  const tab = ui.tab, fit = tab === 'fit', food = tab === 'food';
+  document.body.classList.toggle('food-mode', food);
+  for (const t of TABS) document.body.classList.toggle('mode-' + t, t === tab);
   document.body.classList.toggle('in-route', !!ui.route);
-  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.tab === ui.tab));
-  const subs = fit ? FIT_SUBS : FOOD_SUBS;
-  const cur = ui.sub[ui.tab];
-  subnav.hidden = !!ui.route;
-  const cityTabs = fit ? '' : `<div class="seg citytabs">${[['rome', SHOW_MONEY ? 'Рим €' : 'Рим'], ['karaganda', SHOW_MONEY ? 'Караганда ₸' : 'Караганда']].map(([k, l]) => `<button class="${(state.profile.city === 'rome' ? 'rome' : 'karaganda') === k ? 'on' : ''}" data-a="city" data-city="${k}">${l}</button>`).join('')}</div>`;
-  subnav.innerHTML = subs.map(([k, label, icon]) => `<button class="chip ${k === cur ? 'on' : ''}" data-a="sub" data-tab="${ui.tab}" data-sub="${k}">${ic(icon)}${label}</button>`).join('') + cityTabs;
-  const html = fit ? renderFit() : renderFood();
+  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.tab === tab));
+  $('#brand').classList.toggle('on', tab === 'main');
+  moveTabInd();
+  const subs = fit ? FIT_SUBS : food ? FOOD_SUBS : [];
+  const cur = ui.sub[tab];
+  subnav.hidden = !!ui.route || !subs.length;
+  const cityTabs = !food ? '' : `<div class="seg citytabs">${[['rome', SHOW_MONEY ? 'Рим €' : 'Рим'], ['karaganda', SHOW_MONEY ? 'Караганда ₸' : 'Караганда']].map(([k, l]) => `<button class="${(state.profile.city === 'rome' ? 'rome' : 'karaganda') === k ? 'on' : ''}" data-a="city" data-city="${k}">${l}</button>`).join('')}</div>`;
+  subnav.innerHTML = subs.map(([k, label, icon]) => `<button class="chip ${k === cur ? 'on' : ''}" data-a="sub" data-tab="${tab}" data-sub="${k}">${ic(icon)}${label}</button>`).join('') + cityTabs;
+  const html = tab === 'main' ? renderMain() : tab === 'home' ? renderHome() : fit ? renderFit() : renderFood();
   view.innerHTML = html;
-  if (!opts.scroll) view.firstElementChild?.style.setProperty('animation', 'none');
-  else window.scrollTo({ top: 0 });
+  const page = view.firstElementChild;
+  // переход между вкладками: новая страница въезжает с той стороны, где стоит вкладка
+  if (lastTab && lastTab !== tab && page) page.classList.add(TABS.indexOf(tab) > TABS.indexOf(lastTab) ? 'from-r' : 'from-l');
+  else if (!opts.scroll) page?.style.setProperty('animation', 'none');
+  lastTab = tab;
+  if (opts.scroll) window.scrollTo({ top: 0 });
+  if (tab === 'main') checkAchievements();
   hydratePhotos(view);
   if (fit && ui.sub.fit === 'run') resumeTimerTick();
   if (opts.scroll) subnav.querySelector('.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
 }
 setRender(render);
+
+// плашка под активной вкладкой плавно переезжает
+function moveTabInd() {
+  const ind = $('#tabInd'), on = document.querySelector('.tab.on');
+  if (!ind) return;
+  if (!on || getComputedStyle(on).display === 'none') { ind.style.opacity = '0'; return; }
+  const bar = $('#tabbar').getBoundingClientRect(), r = on.getBoundingClientRect();
+  ind.style.opacity = '1';
+  ind.style.width = r.width + 'px'; ind.style.height = r.height + 'px';
+  ind.style.transform = `translate(${r.left - bar.left}px, ${r.top - bar.top}px)`;
+}
+addEventListener('resize', moveTabInd);
 
 // ---- клики ----
 actions.tab = (el) => go(el.dataset.tab);
@@ -54,6 +76,7 @@ document.addEventListener('input', (ev) => {
   if (t.matches('[data-pantry]')) return onPantryInput(t);
   if (t.id === 'foodsQ') return onFoodsQ(t);
   if (t.id === 'mealsQ') return onMealsQ(t);
+  if (t.id === 'stepsIn') return onStepsInput(t);
   if (t.id === 'chatIn') { t.style.height = 'auto'; t.style.height = Math.min(140, t.scrollHeight) + 'px'; }
 });
 document.addEventListener('change', (ev) => {
@@ -115,4 +138,3 @@ function localStorageFlag(k, v) {
   if (v === undefined) return localStorage.getItem('sila4_' + k) === '1';
   localStorage.setItem('sila4_' + k, '1');
 }
-$('#brand').addEventListener('click', () => go(ui.tab, ui.tab === 'fit' ? 'today' : 'diary'));

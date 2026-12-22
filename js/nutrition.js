@@ -163,6 +163,21 @@ export function weightTrend() {
 }
 const avg = (a) => a.reduce((s, x) => s + x, 0) / (a.length || 1);
 
+// ---------- шаги ----------
+// Чистый расход на ходьбу ≈ 0,5 ккал на кг веса на км; длина шага ≈ 0,415 × рост.
+export const STEP_GOAL = 10000;
+const STEP_BASE = 3000;      // столько шагов уже заложено в коэффициент 1,2 (сидячий образ жизни)
+const GYM_KCAL_DAY = 170;    // 3 силовые по 1,5–2 ч в неделю ≈ 400 ккал за тренировку, в среднем на день
+export function stepsKcal(steps, w = state.profile.weight || 75, h = state.profile.height || 180) {
+  return (steps || 0) * (0.415 * h / 100) / 1000 * w * 0.5;
+}
+export const stepsOn = (iso) => live('daily').find((r) => r.date === iso)?.steps || 0;
+export function avgSteps(days = 7) {
+  const xs = [];
+  for (let i = 0; i < days; i++) { const s = stepsOn(addDays(today(), -i)); if (s > 0) xs.push(s); }
+  return { avg: xs.length ? avg(xs) : 0, n: xs.length };
+}
+
 export function targets() {
   const pr = state.profile;
   const wt = weightTrend();
@@ -170,8 +185,12 @@ export function targets() {
   const bmr = pr.age && pr.height
     ? 10 * w + 6.25 * pr.height - 5 * pr.age + (pr.sex === 'f' ? -161 : 5)
     : 22.5 * w;
-  const formula = bmr * (pr.activity || 1.4);
-  let tdee = formula, source = 'formula';
+  // если шаги вводятся (3+ дня за неделю) — расход считаем по частям: покой ×1,2 + зал + ходьба сверх базовых шагов
+  const st = avgSteps();
+  const formula = st.n >= 3
+    ? bmr * 1.2 + GYM_KCAL_DAY + stepsKcal(Math.max(0, st.avg - STEP_BASE), w, pr.height)
+    : bmr * (pr.activity || 1.4);
+  let tdee = formula, source = st.n >= 3 ? 'steps' : 'formula';
   // адаптивная поправка: реальный расход по дневнику и динамике веса
   if (wt.rate != null) {
     const days = [];
@@ -193,7 +212,7 @@ export function targets() {
   const p = Math.round((pr.proteinPerKg || 2) * w);
   const f = Math.round(Math.max((pr.fatPerKg || 0.8) * w, kcal * 0.22 / 9));
   const c = Math.max(50, Math.round((kcal - p * 4 - f * 9) / 4));
-  return { kcal, p, f, c, bmr: Math.round(bmr), tdee: Math.round(tdee), mode: maintain ? 'maintain' : 'cut', source, weight: w, rate: wt.rate, needsProfile: !(pr.age && pr.height) };
+  return { kcal, p, f, c, bmr: Math.round(bmr), tdee: Math.round(tdee), stepsAvg: Math.round(st.avg), mode: maintain ? 'maintain' : 'cut', source, weight: w, rate: wt.rate, needsProfile: !(pr.age && pr.height) };
 }
 
 export function remaining(date = today()) {

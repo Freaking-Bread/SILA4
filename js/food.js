@@ -9,7 +9,7 @@ import {
 import { ask } from './assistant.js';
 import { aiEnabled, blobToBase64 } from './ai.js';
 import { fetchPhoto } from './sync.js';
-import { DISH_ICON } from './dishicons.js';
+import { DISH_ICON, FOOD_ICON } from './dishicons.js';
 import { ui, render, go } from './nav.js';
 import { actions, esc, ic, on, openSheet, closeSheet, sheetHead, toast, lineChart, fmt, md, dateLong, dateShort, dow, RU_DOW, RU_DOW_S, $, $$, compressImage, pickFile, monoCover } from './ui.js';
 
@@ -92,7 +92,8 @@ function diaryView() {
 
 function entryRow(e) {
   const m = mealOf(e);
-  return `<div class="li tap" data-a="editEntry" data-id="${e.id}" role="button">${m ? mealThumb(m) : `<span class="thumb food-dot">${ic(e.ref?.type === 'food' ? 'leaf' : 'food')}</span>`}
+  const fi = e.ref?.type === 'food' && FOOD_ICON[e.ref.id];
+  return `<div class="li tap" data-a="editEntry" data-id="${e.id}" role="button">${m ? mealThumb(m) : fi ? `<span class="thumb"><img class="ic3d" src="img/dish/${fi}.webp" alt=""></span>` : `<span class="thumb food-dot">${ic(e.ref?.type === 'food' ? 'leaf' : 'food')}</span>`}
     <div class="li__main"><div class="li__t ellipsis">${esc(e.name)} ${e.est ? '<span class="pill est">≈ оценка</span>' : ''}</div>
       <div class="li__s">${e.servings ? fmtNum(e.servings) + ' порц.' : e.label ? esc(e.label) + ' · ' + r0(e.g) + ' г' : e.g ? r0(e.g) + ' г' : ''} · ${macroLine(e)}</div></div>
     <div class="li__r"><b>${r0(e.kcal)}</b><div class="dim small">${SHOW_MONEY && e.cost != null ? money(e.cost, e.cur) : ''}</div></div>

@@ -22,7 +22,7 @@ with open(os.path.join(root, 'js', 'videos.js'), 'w', encoding='utf8') as fh:
 
 files = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'fonts/KULAG-Regular.otf', 'icons/favicon-64.png', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'img/program.jpg']
 files += ['js/' + f for f in sorted(os.listdir(os.path.join(root, 'js')))]
-for sub in ('ex', 'dish', 'ui'):
+for sub in ('ex', 'dish', 'ui', 'avatar'):
     files += ['img/%s/' % sub + f for f in sorted(os.listdir(os.path.join(root, 'img', sub)))]
 
 p = os.path.join(root, 'sw.js')

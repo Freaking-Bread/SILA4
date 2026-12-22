@@ -66,7 +66,7 @@ export function settingsSheet(section) {
 }
 
 function targetsCard(t) {
-  return `<div class="row between"><b>Норма на день</b><span class="pill">${t.source === 'adaptive' ? 'по твоим данным' : 'по формуле'}</span></div>
+  return `<div class="row between"><b>Норма на день</b><span class="pill">${t.source === 'adaptive' ? 'по твоим данным' : t.source === 'steps' ? 'с учётом шагов' : 'по формуле'}</span></div>
     <div class="grid2" style="grid-template-columns:repeat(4,1fr);margin-top:10px;text-align:center">
       <div><b style="font:800 20px var(--fontD)">${t.kcal}</b><div class="dim small">ккал</div></div>
       <div><b style="font:800 20px var(--fontD);color:var(--p)">${t.p}</b><div class="dim small">белок</div></div>
