@@ -63,13 +63,90 @@ export function streaks() {
     food: dayStreak((d) => foodState(d, kT) === 'ok', firstDiaryDate()),
   };
 }
-// уровень персонажа: каждые 10 тренировок (дом + зал) — новый уровень
-function xp() {
-  const homeDays = live('daily').filter((r) => homeDone(r.date)).length;
-  const total = homeDays + gymSessions().length;
-  return { total, level: 1 + Math.floor(total / 10), into: total % 10 };
+// Уровни персонажа (картинки img/avatar/lvlN.webp — из его макета, tools/cut-levels.py).
+// Опыт: тренировка в зале +3, день домашней тренировки +1.
+export const XP_GYM = 3, XP_HOME = 1;
+export const LEVELS = [
+  { xp: 0, name: 'Новичок', look: 'Новогодние пижамные штаны' },
+  { xp: 10, name: 'В деле', look: 'Серые спортивные штаны' },
+  { xp: 25, name: 'Стабильный', look: 'Штаны в синюю клетку' },
+  { xp: 45, name: 'Крепкий', look: 'Штаны в красную клетку' },
+  { xp: 75, name: 'Атлет', look: 'Пижамные штаны с котиками' },
+  { xp: 110, name: 'Мощь', look: 'Бежевые джоггеры' },
+  { xp: 155, name: 'Машина', look: 'Шорты MUSCLEGUYS' },
+  { xp: 210, name: 'Король', look: 'Корона и золотые боксеры' },
+];
+const lvlImg = (n) => `img/avatar/lvl${n}.webp`;
+export function xp() {
+  const homeDays = live('daily').filter((r) => homeDone(r.date)).length, gym = gymSessions().length;
+  const total = homeDays * XP_HOME + gym * XP_GYM;
+  let level = 1;
+  LEVELS.forEach((l, i) => { if (total >= l.xp) level = i + 1; });
+  const cur = LEVELS[level - 1], next = LEVELS[level] || null;
+  const need = next ? next.xp - total : 0;
+  return { total, homeDays, gym, level, next, need, pct: next ? (total - cur.xp) / (next.xp - cur.xp) : 1 };
 }
-const stageOf = () => 1; // стадии внешности добавим позже (tools/avatar.py)
+const howMany = (need) => `${need} ${plural(need, 'опыт', 'опыта', 'опыта')} — это ≈ ${Math.ceil(need / XP_GYM)} ${plural(Math.ceil(need / XP_GYM), 'тренировка', 'тренировки', 'тренировок')} в зале или ${need} ${plural(need, 'день', 'дня', 'дней')} дома`;
+
+// Просмотр уровней: большая картинка + лента всех уровней, можно полистать будущие
+let lvlPick = null;
+function levelsSheet(pick) {
+  const x = xp();
+  lvlPick = pick || x.level;
+  openSheet(`${sheetHead('Уровни')}<div class="lvls" id="lvls">${levelsInner(x)}</div>`, {
+    mount(sheet) {
+      sheet.addEventListener('click', (ev) => {
+        const b = ev.target.closest('[data-lv]'); if (!b) return;
+        lvlPick = Math.max(1, Math.min(LEVELS.length, b.dataset.lv === 'prev' ? lvlPick - 1 : b.dataset.lv === 'next' ? lvlPick + 1 : +b.dataset.lv));
+        $('#lvls', sheet).innerHTML = levelsInner(xp());
+        $('.lvstrip .on', sheet)?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+      });
+      // свайп по большой картинке
+      let x0 = null;
+      sheet.addEventListener('touchstart', (e) => { if (e.target.closest('.lvbig')) x0 = e.touches[0].clientX; }, { passive: true });
+      sheet.addEventListener('touchend', (e) => {
+        if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null;
+        if (Math.abs(dx) < 40) return;
+        lvlPick = Math.max(1, Math.min(LEVELS.length, lvlPick + (dx < 0 ? 1 : -1)));
+        $('#lvls', sheet).innerHTML = levelsInner(xp());
+      });
+      setTimeout(() => $('.lvstrip .on', sheet)?.scrollIntoView({ inline: 'center', block: 'nearest' }), 50);
+    },
+  });
+}
+function levelsInner(x) {
+  const n = lvlPick, L = LEVELS[n - 1], got = n <= x.level, cur = n === x.level;
+  const need = Math.max(0, L.xp - x.total);
+  return `<div class="lvbig ${got ? '' : 'locked'}">
+      <button class="iconbtn lvnav" data-lv="prev" ${n > 1 ? '' : 'disabled'} aria-label="Предыдущий">${ic('left')}</button>
+      <img src="${lvlImg(n)}" alt="Уровень ${n}" draggable="false">
+      <button class="iconbtn lvnav" data-lv="next" ${n < LEVELS.length ? '' : 'disabled'} aria-label="Следующий">${ic('right')}</button>
+      ${got ? '' : `<span class="lvlock">${ic('star')}${L.xp} опыта</span>`}
+    </div>
+    <div class="lvinfo"><div class="kicker">Уровень ${n}${cur ? ' · сейчас' : got ? ' · пройден' : ''}</div><h3>${esc(L.name)}</h3><div class="muted">${esc(L.look)}</div>
+      ${cur && x.next ? `<div class="lvneed">До уровня ${n + 1}: ${howMany(x.need)}</div>` : !got ? `<div class="lvneed">Осталось ${howMany(need)}</div>` : cur ? '<div class="lvneed">Максимальный уровень</div>' : ''}</div>
+    <div class="lvstrip">${LEVELS.map((l, i) => `<button class="lvt ${i + 1 === n ? 'on' : ''} ${i + 1 <= x.level ? 'got' : ''}" data-lv="${i + 1}"><img src="${lvlImg(i + 1)}" alt="" loading="lazy"><span>${i + 1}</span></button>`).join('')}</div>
+    <div class="lvxp"><span>${ic('dumbbell')}Зал <b>+${XP_GYM}</b></span><span>${ic('home')}Дома <b>+${XP_HOME}</b></span><span>Всего <b>${x.total}</b></span></div>`;
+}
+on('levels', () => levelsSheet());
+on('lvNext', () => { const x = xp(); levelsSheet(Math.min(LEVELS.length, x.level + 1)); });
+// новый уровень — поздравляем один раз на устройстве (первый запуск просто запоминает текущий)
+function checkLevelUp() {
+  const x = xp(), seen = local.get('lvlSeen', null);
+  if (seen == null || x.level < seen) { local.set('lvlSeen', x.level); return; }
+  if (x.level === seen) return;
+  local.set('lvlSeen', x.level);
+  const L = LEVELS[x.level - 1];
+  document.querySelector('.achpop')?.remove();
+  const el = document.createElement('div');
+  el.className = 'achpop lvup';
+  el.innerHTML = `<img src="${lvlImg(x.level)}" alt=""><div><div class="achpop__k">Новый уровень ${x.level}</div><b>${esc(L.name)}</b><span>${esc(L.look)}</span></div>`;
+  document.body.append(el);
+  requestAnimationFrame(() => el.classList.add('in'));
+  const hide = () => { el.classList.remove('in'); el.classList.add('out'); setTimeout(() => el.remove(), 400); };
+  el.addEventListener('click', () => { hide(); levelsSheet(); });
+  setTimeout(hide, 5000);
+}
 
 // ---------------- достижения ----------------
 const ACH = [
@@ -100,6 +177,7 @@ function achCtx() {
 // Проверяем после каждой перерисовки главного экрана; новые — сохраняем в профиль и показываем
 let checking = false;
 export function checkAchievements() {
+  checkLevelUp();
   if (checking) return; checking = true;
   setTimeout(() => {
     checking = false;
@@ -169,7 +247,6 @@ export function renderMain() {
   const wProg = start && goal && start > goal ? Math.max(0, Math.min(1, (start - w) / (start - goal))) : w <= goal ? 1 : 0;
   const delta = ws.length >= 2 ? ws[ws.length - 1].kg - ws[ws.length - 2].kg : null;
   const total = ws.length >= 2 ? ws[ws.length - 1].kg - ws[0].kg : null;
-  const stage = stageOf(x.level);
   const sk = (v, unit) => `<b class="num">${v}${unit ? `<small>${unit}</small>` : ''}</b>`;
 
   // 7 дней: калории, белок, шаги, тренировки
@@ -194,22 +271,22 @@ export function renderMain() {
 
   return `<div class="page main">
     <section class="mhero">
-      <div class="mhero__lvl"><span class="kicker">Уровень ${x.level}</span><div class="xpbar"><i style="width:${x.into * 10}%"></i></div><span class="muted small">${x.total} ${plural(x.total, 'тренировка', 'тренировки', 'тренировок')}</span></div>
+      <button class="mhero__lvl" data-a="levels"><span class="kicker">Ур. ${x.level}</span><div class="xpbar"><i style="width:${Math.round(x.pct * 100)}%"></i></div><span class="muted small num">${x.next ? `ещё ${x.need} оп.` : 'макс.'}</span></button>
       <div class="mhero__stage">
         <div class="hud hud--l">
           <button class="hudc" data-a="mWeightFocus">${sk(w ? fmt(w, 1) : '—', 'кг')}<em>вес</em></button>
           <div class="hudc ${cat?.c || ''}">${sk(b ? fmt(b, 1) : '—', '')}<em>ИМТ · ${cat ? cat.t.toLowerCase() : ''}</em></div>
         </div>
-        <div class="avatar s${stage}">
-          <img class="avatar__a" src="img/avatar/stage${stage}.png" alt="Персонаж" draggable="false">
-          <img class="avatar__b" src="img/avatar/stage${stage}-blink.png" alt="" draggable="false">
+        <button class="avatar" data-a="levels" aria-label="Уровень ${x.level}: ${esc(LEVELS[x.level - 1].name)}">
+          <img class="avatar__a" src="${lvlImg(x.level)}" alt="" draggable="false">
           <span class="avatar__floor"></span>
-        </div>
+        </button>
         <div class="hud hud--r">
           <div class="hudc">${sk(pr.goalMax ? fmt(pr.goalMax, 1) : '—', 'кг')}<em>цель${pr.goalMin && pr.goalMin !== pr.goalMax ? ` от ${fmt(pr.goalMin, 1)}` : ''}</em></div>
           <button class="hudc" data-a="mStepsFocus">${sk(stepsT ? nf(stepsT) : '0', '')}<em>шаги</em></button>
         </div>
       </div>
+      <div class="mhero__name"><b>${esc(LEVELS[x.level - 1].name)}</b>${x.next ? `<button class="btn sm" data-a="lvNext">${ic('star')}Что на ${x.level + 1} уровне</button>` : ''}</div>
     </section>
 
     <div class="streaks">
