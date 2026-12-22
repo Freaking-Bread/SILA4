@@ -694,13 +694,31 @@ function drawIngs() {
 function drawTot() { const n = mealNutr({ ...draft, kbju: null }, 1); $('#mTot').textContent = `по составу: ${r0(n.kcal)} ккал · Б ${r0(n.p)} · Ж ${r0(n.f)} · У ${r0(n.c)}`; }
 on('mIngAdd', (el) => { const f = food(el.dataset.id); draft.ingredients.push({ foodId: f.id, g: f.unitG }); $('#mIngQ').value = ''; $('#mIngRes').innerHTML = ''; drawIngs(); });
 on('mIngDel', (el) => { draft.ingredients.splice(+el.dataset.k, 1); drawIngs(); });
+// Фото из галереи может приходить с задержкой (докачка из облака, сжатие) —
+// «Сохранить» ждёт его, чтобы новое блюдо не сохранилось без фото
 on('mealPhoto', async (el) => {
-  const file = await pickFile('image/*'); if (!file) return;
-  const blob = await compressImage(file, 600, 0.8);
-  draft._newPhoto = blob;
-  el.innerHTML = `<img class="ph" src="${URL.createObjectURL(blob)}" alt="">`;
+  const d = draft;
+  const job = (async () => {
+    const file = await pickFile('image/*'); if (!file) return null;
+    el.classList.add('busy');
+    try { return await compressImage(file, 600, 0.8); } finally { el.classList.remove('busy'); }
+  })();
+  d._photoJob = job;
+  const blob = await job.catch(() => null);
+  if (d._photoJob === job) d._photoJob = null;
+  if (!blob) { if (d === draft && !d._newPhoto) toast('Фото не загрузилось'); return; }
+  d._newPhoto = blob;
+  if (d === draft) el.innerHTML = `<img class="ph" src="${URL.createObjectURL(blob)}" alt="">`;
 });
-on('saveMeal', async () => {
+on('saveMeal', async (btn) => {
+  if (btn.disabled) return;
+  if (draft._photoJob) {
+    btn.disabled = true; const label = btn.innerHTML; btn.textContent = 'Жду фото…';
+    const blob = await Promise.race([draft._photoJob.catch(() => null), new Promise((r) => setTimeout(() => r('timeout'), 30000))]);
+    btn.disabled = false; btn.innerHTML = label; draft._photoJob = null;
+    if (blob === 'timeout') { toast('Фото не успело загрузиться — выбери ещё раз'); return; }
+    if (blob) draft._newPhoto = blob; // null — выбор фото отменили, сохраняем как есть
+  }
   draft.name = $('#mName').value.trim();
   draft.yield = Math.max(1, parseInt($('#mYield').value, 10) || 1);
   const kb = {}; let any = false;
@@ -717,7 +735,7 @@ on('saveMeal', async () => {
   Object.assign(draft, withKind(draft, draft._kind || kindOf(draft)));
   const cs = $$('[data-mc].on').map((b) => b.dataset.mc);
   if (cs.length && cs.length < MCITY.length) draft.cities = cs; else delete draft.cities; // оба города = без ограничения
-  delete draft._newPhoto; delete draft._kind; delete draft.slots;
+  delete draft._newPhoto; delete draft._photoJob; delete draft._kind; delete draft.slots;
   put('meals', draft, 'meals');
   closeSheet(); render(); toast('Блюдо сохранено');
 });

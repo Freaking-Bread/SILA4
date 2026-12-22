@@ -978,3 +978,8 @@ body.mode-home .chip.on { background: var(--home); border-color: var(--home); co
 .creat.on { border-color: rgba(255,159,67,.35); background: rgba(255,159,67,.08); }
 .creat.on .creat__box { background: var(--food); border-color: var(--food); color: #1a1206; transform: scale(1.04); }
 .creat:active .creat__box { transform: scale(.92); }
+
+/* фото блюда ещё готовится */
+.dish__ic.pick.busy { position: relative; }
+.dish__ic.pick.busy::after { content: ''; position: absolute; inset: 0; margin: auto; width: 22px; height: 22px; border-radius: 50%; border: 2.5px solid rgba(255,255,255,.25); border-top-color: var(--food); animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

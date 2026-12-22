@@ -126,6 +126,7 @@ export function pickFile(accept = 'image/*', capture = false) {
     inp.type = 'file'; inp.accept = accept;
     if (capture) inp.setAttribute('capture', 'environment');
     inp.onchange = () => res(inp.files[0] || null);
+    inp.addEventListener('cancel', () => res(null)); // закрыли выбор без фото
     inp.click();
   });
 }
