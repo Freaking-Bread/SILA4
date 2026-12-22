@@ -13,6 +13,16 @@ import { DISH_ICON, FOOD_ICON } from './dishicons.js';
 import { ui, render, go } from './nav.js';
 import { actions, esc, ic, on, openSheet, closeSheet, sheetHead, toast, lineChart, fmt, md, dateLong, dateShort, dow, RU_DOW, RU_DOW_S, $, $$, compressImage, pickFile, monoCover } from './ui.js';
 
+// Креатин — личное напоминание на каждый день; ни на прогресс, ни на стрики не влияет
+function creatineRow(d) {
+  const done = !!get('daily', 'd_' + d)?.creatine;
+  return `<button class="card creat ${done ? 'on' : ''}" data-a="creatine" data-d="${d}" aria-pressed="${done}"><span class="creat__box">${ic('check')}</span><b>Креатин</b></button>`;
+}
+on('creatine', (el) => {
+  const d = el.dataset.d, id = 'd_' + d, r = get('daily', id) || { id, date: d };
+  put('daily', { ...r, creatine: !r.creatine }, 'daily'); render();
+});
+
 export const FOOD_SUBS = [
   ['diary', 'Дневник', 'flame'], ['meals', 'Блюда', 'book'], ['plan', 'План', 'cal'],
   ['pantry', 'Дома и покупки', 'cart'], ['chat', 'Ассистент', 'spark'],
@@ -73,6 +83,7 @@ function diaryView() {
       </div>
     </section>
     ${t.needsProfile ? `<button class="card row" style="width:100%;text-align:left;margin-top:12px" data-a="settings" data-sec="profile"><span class="ind same">${ic('info')}</span><div class="grow"><b>Возраст и рост</b><div class="muted small">для точной нормы калорий</div></div>${ic('right')}</button>` : ''}
+    ${creatineRow(d)}
     <div class="sec"><h2>Съедено</h2><button class="btn sm food" data-a="addFood">${ic('plus')}Добавить</button></div>
     ${entries.length ? `<div class="list">${entries.map(entryRow).join('')}</div>` : `<div class="empty small">Пока пусто</div>`}
     ${recents.length ? `<div class="sec"><h2>Быстро</h2></div>

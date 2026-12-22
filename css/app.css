@@ -969,3 +969,12 @@ body.mode-home .chip.on { background: var(--home); border-color: var(--home); co
 .lvxp svg { width: 16px; height: 16px; }
 .lvxp b { color: var(--t1); }
 .achpop.lvup > img { width: 50px; height: 80px; object-fit: cover; object-position: 50% 0; border-radius: 12px; background: rgba(0,0,0,.3); }
+
+/* Креатин — галочка в дневнике */
+.creat { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 12px; padding: 12px 14px; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background .2s, border-color .2s; }
+.creat b { font-size: 15px; }
+.creat__box { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; border: 2px solid rgba(255,255,255,.22); color: transparent; transition: background .2s, border-color .2s, color .2s, transform .2s; }
+.creat__box svg { width: 16px; height: 16px; }
+.creat.on { border-color: rgba(255,159,67,.35); background: rgba(255,159,67,.08); }
+.creat.on .creat__box { background: var(--food); border-color: var(--food); color: #1a1206; transform: scale(1.04); }
+.creat:active .creat__box { transform: scale(.92); }
