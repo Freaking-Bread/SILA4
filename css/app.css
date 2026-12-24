@@ -988,3 +988,31 @@ body.mode-home .chip.on { background: var(--home); border-color: var(--home); co
 .sday button { padding: 6px 11px; font-size: 13px; }
 .bars .hit { fill: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .bars .bar.sel { fill: #fff; }
+
+/* =====================================================================
+   ПОД НОВЫЙ ЛОГОТИП (2026-12-25): чёрный как у логотипа, тёплый кремовый текст,
+   нейтральные (без синевы) серые, салатовый из повязки, «полоски скорости» у заголовков.
+   ===================================================================== */
+:root {
+  --bg: #050505; --s1: #111110; --s2: #181816; --s3: #21211E; --line: #20201D; --line2: #2D2D29;
+  --t1: #F8F3E7; --t2: #ABA79C; --t3: #6F6C64;
+  --acc: #D8FA38; --acc2: #A8F03A; --accInk: #0A0B04;
+}
+html, body { background: var(--bg); }
+.top { background: var(--bg); }
+/* шапка: персонаж без плашки, SILA кремовым, 4 салатовым */
+.brand__mark { width: 40px; height: 34px; border-radius: 0; object-fit: contain; transform-origin: 40% 70%; transition: transform .35s var(--spring, var(--ease)); }
+.brand:active .brand__mark { transform: translateX(4px) rotate(-6deg); }
+.brand span { color: var(--t1); }
+.brand b { color: var(--acc); }
+.brand.on { background: transparent; }
+/* «полоски скорости» из логотипа перед заголовками разделов */
+.sec h2 { display: inline-flex; align-items: center; gap: 9px; }
+.sec h2::before { content: ""; flex: none; width: 14px; height: 11px; transform: skewX(-14deg); border-radius: 2px;
+  background: linear-gradient(var(--secc), var(--secc)) 0 0 / 14px 4px no-repeat, linear-gradient(var(--secc), var(--secc)) 5px 7px / 9px 4px no-repeat; }
+body { --secc: var(--acc); } body.mode-food { --secc: var(--food); } body.mode-home { --secc: var(--home); }
+/* сцена на главной: глубокий чёрный, салатовое свечение снизу */
+.mhero { background: radial-gradient(90% 70% at 50% 80%, rgba(216,250,56,.15), transparent 62%), radial-gradient(120% 120% at 100% 0%, #151A09, #0A0B07 58%, #050505); }
+.xpbar i { background: linear-gradient(90deg, #A8F03A, #D8FA38); }
+/* нижнее меню — тёплое стекло */
+.tabbar { background: rgba(20,20,18,.84); border-color: rgba(248,243,231,.07); }
